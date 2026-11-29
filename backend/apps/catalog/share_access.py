@@ -47,7 +47,7 @@ def _resource(user, project_id: int, resource_id: int) -> None:
     ).first()
     with actor_scope(user, project_id):
         if item is None or item.status != "active" or not user_can_access(item, user):
-            raise ComputeError("底层数据不存在或账号没有读取权限，无法分享", 403)
+            raise ComputeError("底层数据不存在或当前账号没有读取权限", 403)
         feature = {
             "raster": "core.load_raster_layer",
             "vector": "core.load_vector_layer",
@@ -67,8 +67,14 @@ def check_snapshot(snapshot, user, project_id: int) -> None:
             raise ComputeError("工程引用结构过深，无法核对分享依赖", 400)
         if isinstance(value, dict):
             source = value.get("sourceResource")
-            if isinstance(source, dict) and type(source.get("id")) is int:
-                resources.add(source["id"])
+            source_id = source.get("id") if isinstance(source, dict) else None
+            # Manual groups use a client-generated negative ID for the container.
+            if type(source_id) is int and not (
+                source_id < 0
+                and value.get("isManual") is True
+                and isinstance(value.get("children"), list)
+            ):
+                resources.add(source_id)
             for key, item in value.items():
                 destination = {
                     "resourceId": resources,

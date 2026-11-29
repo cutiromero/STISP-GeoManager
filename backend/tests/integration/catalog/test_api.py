@@ -1126,6 +1126,79 @@ class WorkspaceSceneApiTests(TestCase):
             ).exists()
         )
 
+    def test_overwrite_workspace_with_manual_groups_checks_real_raster_sources(self):
+        grant(self.user, ("core", "load_raster_layer"))
+        resource = DataResource.objects.create(
+            name="冰川影像", code="workspace-glacier-image", data_type="raster"
+        )
+        dataset = RasterDataset.objects.create(
+            name=resource.name,
+            code=resource.code,
+            data_resource=resource,
+            source_relative_path="workspace-glacier.tif",
+            status=RasterDataset.Status.READY,
+        )
+        layer = {
+            "id": "ice-raster",
+            "layerType": "raster",
+            "sourceResource": {"id": resource.id},
+            "rasterDatasetId": dataset.id,
+            "visible": False,
+            "symbolization": {"opacity": 0.5},
+        }
+        group = {
+            "id": "manual-1795877831923-test",
+            "isManual": True,
+            "sourceResource": {"id": -1795877831923},
+            "children": [layer],
+        }
+        snapshot = {"version": 2, "groups": [group]}
+        create = self.client.post(
+            "/api/catalog/workspaces/",
+            {
+                "kind": "project",
+                "name": "玛纳斯冰川",
+                "description": "对照影像与分类成果",
+                "snapshot": snapshot,
+            },
+            content_type="application/json",
+        )
+        self.assertEqual(create.status_code, 201, create.json())
+        created = create.json()
+        url = f"/api/catalog/workspaces/{created['id']}/"
+        layer["symbolization"]["opacity"] = 0.32
+        update = self.client.post(
+            url,
+            {"expectedUpdatedAt": created["updatedAt"], "snapshot": snapshot},
+            content_type="application/json",
+        )
+        self.assertEqual(update.status_code, 200, update.json())
+        updated = self.client.get(url).json()
+        self.assertEqual(updated["id"], created["id"])
+        self.assertEqual(updated["name"], created["name"])
+        self.assertEqual(updated["description"], created["description"])
+        self.assertEqual(updated["snapshot"], snapshot)
+
+        resource.owner_only = True
+        resource.save(update_fields=["owner_only"])
+        for invalid_groups in (
+            [group],
+            [{**group, "children": [], "sourceResource": {"id": resource.id}}],
+        ):
+            with self.subTest(groups=invalid_groups):
+                rejected = self.client.post(
+                    url,
+                    {
+                        "expectedUpdatedAt": updated["updatedAt"],
+                        "snapshot": {"version": 2, "groups": invalid_groups},
+                    },
+                    content_type="application/json",
+                )
+                self.assertEqual(rejected.status_code, 403, rejected.json())
+        stored = WorkspaceScene.objects.get(pk=created["id"])
+        self.assertEqual(stored.snapshot, snapshot)
+        self.assertEqual(stored.updated_at.isoformat(), updated["updatedAt"])
+
     def test_workspace_scene_hides_items_without_owner_or_group_access(self):
         other = get_user_model().objects.create_user(
             username="other-workspace-owner", password="pass12345"
