@@ -326,7 +326,6 @@ export function extractLayerToStandalone(
   const extractedGroup: LoadedLayerGroup = {
     id: `ungrouped-${sourceLayer.id}-${now.getTime()}`,
     name: sourceLayer.name,
-    sourceResource: sourceLayer.sourceResource,
     visible: true,
     summary: sourceLayer.summary,
     createdAt: now.toISOString(),

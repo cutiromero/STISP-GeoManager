@@ -11,6 +11,7 @@ import type {
   LoadedVectorLayer,
   SavedWorkspaceLayerGroup,
 } from "../types";
+import { createEmptyLayerGroup } from "../utils/layerFactory";
 import {
   isLoadedVectorLayer,
   toSavedWorkspaceLayer,
@@ -64,7 +65,6 @@ function makeLayerGroup(child: LoadedVectorLayer): LoadedLayerGroup {
   return {
     id: "group-1",
     name: "测试图层组",
-    sourceResource: child.sourceResource,
     visible: true,
     summary: "测试",
     createdAt: "2026-01-01T00:00:00.000Z",
@@ -75,6 +75,25 @@ function makeLayerGroup(child: LoadedVectorLayer): LoadedLayerGroup {
 }
 
 describe("workspaceSnapshot", () => {
+  it("keeps resource references on children when saving manual and legacy groups", () => {
+    const child = makeVectorLayer();
+    const manual = createEmptyLayerGroup("图层组");
+    const legacy = {
+      ...makeLayerGroup(child),
+      sourceResource: makeResource({ id: 2 }),
+    };
+    expect(manual).not.toHaveProperty("sourceResource");
+
+    const groups = workspaceSnapshot([manual, legacy], child.id, null).groups;
+    expect(groups?.[0]).toMatchObject({ isManual: true, children: [] });
+    expect(groups?.[1]?.children[0].sourceResource.id).toBe(
+      child.sourceResource.id,
+    );
+    for (const group of groups ?? []) {
+      expect(group).not.toHaveProperty("sourceResource");
+    }
+  });
+
   it("stores lightweight vector layer snapshots without GeoJSON payloads", () => {
     const vectorLayer = makeVectorLayer();
     const snapshot = workspaceSnapshot(

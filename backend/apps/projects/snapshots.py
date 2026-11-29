@@ -1,5 +1,6 @@
 from django.core.exceptions import ValidationError
 from .context import current_scope
+from .workspace_snapshots import normalize_workspace_snapshot
 
 
 def validate_snapshot_project(snapshot):
@@ -27,7 +28,7 @@ def validate_snapshot_project(snapshot):
             for item in value:
                 walk(item)
 
-    walk(snapshot)
+    walk(normalize_workspace_snapshot(snapshot))
     # Missing resources may remain as unresolved references in old drafts.
     # Existing foreign-project references are never accepted.
     for model, ids in [(DataResource, resource_ids), (RasterDataset, raster_ids)]:

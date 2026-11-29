@@ -13,6 +13,7 @@ from apps.audit.service import log_operation
 from apps.catalog.models import WorkspaceScene
 from apps.catalog.serializers import serialize_resource
 from apps.core.permissions import has_feature_perm
+from apps.projects.workspace_snapshots import normalize_workspace_snapshot
 from .map_profiles import cached_profile, map_profile, require_map_read
 from .map_styles import display_style
 from .platform_actions import PAGES
@@ -108,7 +109,6 @@ def group_for(run, resource, profile, style, advice):
     return {
         "id": identity,
         "name": resource.name,
-        "sourceResource": source,
         "visible": True,
         "summary": "个人展示，原始数据保持不变",
         "metadata": {},
@@ -277,7 +277,10 @@ def execute_map(run, user, policy, name, args):
             snapshot__agentSource__runId=str(run.id),
             snapshot__agentSource__operationHash=operation,
         ).first()
-        if scene and scene.snapshot.get("groups") != groups:
+        if (
+            scene
+            and normalize_workspace_snapshot(scene.snapshot).get("groups") != groups
+        ):
             raise ValidationError("已生成的个人地图被修改，请换名称重新生成")
         if not scene:
             base = title.strip()

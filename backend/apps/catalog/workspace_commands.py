@@ -6,8 +6,17 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from apps.compute.packages import ComputeError
+from apps.projects.context import selected_project_id
 from .models import WorkspaceScene
 from .share_access import check_snapshot
+
+
+def create_workspace(snapshot, *, user, **values):
+    project_id = selected_project_id()
+    snapshot = check_snapshot(snapshot, user, project_id)
+    return WorkspaceScene.objects.create(
+        owner=user, project_tag_id=project_id, snapshot=snapshot, **values
+    )
 
 
 def save_revision(scene, expected, values, *, user, precondition=None):
@@ -41,10 +50,11 @@ def save_revision(scene, expected, values, *, user, precondition=None):
             raise ComputeError("当前账号没有修改工程的权限", 403)
         if precondition is not None:
             precondition()
+        if "snapshot" in values:
+            snapshot = check_snapshot(values["snapshot"], actor, scene.project_tag_id)
+            values = {**values, "snapshot": snapshot}
         for key, value in values.items():
             setattr(scene, key, value)
         scene.prepare_project_scope()
         scene.validate_project_relations()
-        if "snapshot" in values:
-            check_snapshot(values["snapshot"], actor, scene.project_tag_id)
         query.update(**values, updated_at=timezone.now())

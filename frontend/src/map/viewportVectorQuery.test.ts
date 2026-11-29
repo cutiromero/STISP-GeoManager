@@ -6,7 +6,7 @@ import {
   isViewportVectorLayer,
   viewportQueryPayload,
 } from "./viewportVectorQuery";
-import { createEmptyLayerGroup } from "../utils/layerFactory";
+import { resourceFixture } from "../utils/resource.test-fixture";
 import { cloneDefaultVectorSymbolization } from "../symbolization";
 import type { LoadedVectorLayer, ResourceQueryResult } from "../types";
 
@@ -21,7 +21,7 @@ export function largeLayer(): LoadedVectorLayer {
     metadata: {},
     fields: [],
     sourceResource: {
-      ...createEmptyLayerGroup("test").sourceResource,
+      ...resourceFixture(),
       id: 7,
       itemCount: 39953,
       sizeBytes: 10000000,

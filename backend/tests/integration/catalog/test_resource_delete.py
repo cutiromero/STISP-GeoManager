@@ -365,6 +365,16 @@ class ResourceDeleteTests(ResourceDeleteFixture):
         )
         self.assertEqual(self.delete([item.id]).json()["items"][0]["status"], "blocked")
 
+    def test_legacy_group_metadata_does_not_keep_a_removed_layer_in_use(self):
+        item = self.resource()
+        WorkspaceScene.objects.create(
+            owner=self.user,
+            name="历史图层组工程",
+            kind="project",
+            snapshot={"groups": [{"sourceResource": {"id": item.id}, "children": []}]},
+        )
+        self.assertEqual(self.delete([item.id]).json()["items"][0]["status"], "deleted")
+
     def test_workflow_and_report_checkpoint_references_protected(self):
         item = self.resource()
         workflow = AgentWorkflow.objects.create(

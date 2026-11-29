@@ -1126,7 +1126,7 @@ class WorkspaceSceneApiTests(TestCase):
             ).exists()
         )
 
-    def test_overwrite_workspace_with_manual_groups_checks_real_raster_sources(self):
+    def test_workspace_writes_check_layer_sources_and_normalize_legacy_groups(self):
         grant(self.user, ("core", "load_raster_layer"))
         resource = DataResource.objects.create(
             name="冰川影像", code="workspace-glacier-image", data_type="raster"
@@ -1152,9 +1152,28 @@ class WorkspaceSceneApiTests(TestCase):
             "sourceResource": {"id": -1795877831923},
             "children": [layer],
         }
-        snapshot = {"version": 2, "groups": [group]}
+        stale_resource = DataResource.objects.create(
+            project_tag=Project.objects.create(name="其他项目", code="stale-group"),
+            name="已移出图层组的影像",
+            code="stale-group-image",
+            data_type="raster",
+        )
+        stale_group = {
+            "id": "old-layer-group",
+            "sourceResource": {"id": stale_resource.id},
+            "children": [],
+        }
+        snapshot = {"version": 2, "groups": [group, stale_group]}
+        canonical = {
+            "version": 2,
+            "groups": [
+                {"id": group["id"], "isManual": True, "children": [layer]},
+                {"id": stale_group["id"], "children": []},
+            ],
+        }
+        create_url = "/api/catalog/workspaces/"
         create = self.client.post(
-            "/api/catalog/workspaces/",
+            create_url,
             {
                 "kind": "project",
                 "name": "玛纳斯冰川",
@@ -1165,7 +1184,12 @@ class WorkspaceSceneApiTests(TestCase):
         )
         self.assertEqual(create.status_code, 201, create.json())
         created = create.json()
+        self.assertEqual(created["snapshot"], canonical)
+        scene = WorkspaceScene.objects.get(pk=created["id"])
+        self.assertEqual(scene.snapshot, canonical)
         url = f"/api/catalog/workspaces/{created['id']}/"
+        WorkspaceScene.objects.filter(pk=scene.pk).update(snapshot=snapshot)
+        self.assertEqual(self.client.get(url).json()["snapshot"], canonical)
         layer["symbolization"]["opacity"] = 0.32
         update = self.client.post(
             url,
@@ -1177,27 +1201,26 @@ class WorkspaceSceneApiTests(TestCase):
         self.assertEqual(updated["id"], created["id"])
         self.assertEqual(updated["name"], created["name"])
         self.assertEqual(updated["description"], created["description"])
-        self.assertEqual(updated["snapshot"], snapshot)
+        self.assertEqual(updated["snapshot"], canonical)
 
         resource.owner_only = True
         resource.save(update_fields=["owner_only"])
-        for invalid_groups in (
-            [group],
-            [{**group, "children": [], "sourceResource": {"id": resource.id}}],
-        ):
-            with self.subTest(groups=invalid_groups):
-                rejected = self.client.post(
-                    url,
-                    {
-                        "expectedUpdatedAt": updated["updatedAt"],
-                        "snapshot": {"version": 2, "groups": invalid_groups},
-                    },
-                    content_type="application/json",
-                )
-                self.assertEqual(rejected.status_code, 403, rejected.json())
-        stored = WorkspaceScene.objects.get(pk=created["id"])
-        self.assertEqual(stored.snapshot, snapshot)
-        self.assertEqual(stored.updated_at.isoformat(), updated["updatedAt"])
+        rejected_create = self.client.post(
+            create_url,
+            {"kind": "project", "name": "无权工程", "snapshot": snapshot},
+            content_type="application/json",
+        )
+        rejected_update = self.client.post(
+            url,
+            {"expectedUpdatedAt": updated["updatedAt"], "snapshot": snapshot},
+            content_type="application/json",
+        )
+        self.assertEqual(rejected_create.status_code, 403, rejected_create.json())
+        self.assertEqual(rejected_update.status_code, 403, rejected_update.json())
+        self.assertFalse(WorkspaceScene.objects.filter(name="无权工程").exists())
+        scene.refresh_from_db()
+        self.assertEqual(scene.snapshot, canonical)
+        self.assertEqual(scene.updated_at.isoformat(), updated["updatedAt"])
 
     def test_workspace_scene_hides_items_without_owner_or_group_access(self):
         other = get_user_model().objects.create_user(

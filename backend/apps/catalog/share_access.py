@@ -9,6 +9,7 @@ from apps.core.initialization import is_guest_user
 from apps.core.permissions import has_feature_perm
 from apps.core.storage import app_path
 from apps.projects.context import ProjectScope, is_superadmin, project_scope
+from apps.projects.workspace_snapshots import normalize_workspace_snapshot
 
 from .models import (
     DataResource,
@@ -55,8 +56,8 @@ def _resource(user, project_id: int, resource_id: int) -> None:
         require_features(user, project_id, feature)
 
 
-def check_snapshot(snapshot, user, project_id: int) -> None:
-    """Inspect real references, including hidden layers and nested comparison state."""
+def check_snapshot(snapshot, user, project_id: int):
+    """Return the canonical snapshot after checking all resource references."""
     from apps.catalog.models import MapLayer
     from apps.raster.models import RasterDataset
 
@@ -67,14 +68,8 @@ def check_snapshot(snapshot, user, project_id: int) -> None:
             raise ComputeError("工程引用结构过深，无法核对分享依赖", 400)
         if isinstance(value, dict):
             source = value.get("sourceResource")
-            source_id = source.get("id") if isinstance(source, dict) else None
-            # Manual groups use a client-generated negative ID for the container.
-            if type(source_id) is int and not (
-                source_id < 0
-                and value.get("isManual") is True
-                and isinstance(value.get("children"), list)
-            ):
-                resources.add(source_id)
+            if isinstance(source, dict) and type(source.get("id")) is int:
+                resources.add(source["id"])
             for key, item in value.items():
                 destination = {
                     "resourceId": resources,
@@ -96,6 +91,7 @@ def check_snapshot(snapshot, user, project_id: int) -> None:
             for item in value:
                 walk(item, depth + 1)
 
+    snapshot = normalize_workspace_snapshot(snapshot)
     walk(snapshot)
     for model, identities in ((MapLayer, layers), (RasterDataset, rasters)):
         for identity in identities:
@@ -115,6 +111,7 @@ def check_snapshot(snapshot, user, project_id: int) -> None:
         ).first()
         if output is None or not can_read_shared_output(output, user):
             raise ComputeError("工程包含未授权的临时计算结果，请先分享对应结果", 403)
+    return snapshot
 
 
 def _output_dependencies(output, user, project_id: int) -> None:

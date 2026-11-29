@@ -148,6 +148,11 @@ def test_real_categories_and_idempotent_personal_map_keep_original_data(mapped):
             and profile["categories"][1]["count"] == 1
         )
         first = call(run, "prepare_map_workspace", recipe(env["vector"]))
+        scene = WorkspaceScene.objects.get(pk=first["workspaceId"])
+        group = scene.snapshot["groups"][0]
+        assert "sourceResource" not in group
+        group["sourceResource"] = group["children"][0]["sourceResource"]
+        WorkspaceScene.objects.filter(pk=scene.pk).update(snapshot=scene.snapshot)
         second = call(run, "prepare_map_workspace", recipe(env["vector"]))
         assert (
             first["workspaceId"] == second["workspaceId"]

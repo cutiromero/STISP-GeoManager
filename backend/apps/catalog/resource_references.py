@@ -7,6 +7,7 @@ from typing import Any
 from apps.agent.models import AgentCheckpoint, AgentWorkflow, AgentWorkflowStep
 from apps.catalog.models import MapComposition, MapCompositionVersion, WorkspaceScene
 from apps.compute.models import ComputeImport, ComputeInput
+from apps.projects.workspace_snapshots import normalize_workspace_snapshot
 from apps.raster.models import RasterProcessingJob
 
 
@@ -126,7 +127,8 @@ def saved_map_snapshots(project_id):
     ):
         rows = model._base_manager.filter(project_tag_id=project_id).values(*fields)
         for row in rows.iterator():
-            yield from row.items()
+            for field, value in row.items():
+                yield field, normalize_workspace_snapshot(value)
 
 
 def saved_map_uses_resource(snapshots, resource_id, layer_ids, raster_ids):

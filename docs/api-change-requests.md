@@ -1042,6 +1042,7 @@ Status: BackendReady。本任务依次完成契约、后端、前端三个职责
 
 | ID | Status | Endpoint | Change Type | OpenAPI | Mock | Backend | Tests | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| API-20261129-001 | BackendReady | 工程创建与覆盖 | 快照资源引用 | 创建 403、图层组字段语义 | 复用原有快照对象 | 统一快照规范化与依赖校验 | 工程、分享、专题图、Agent 回归 | 支持旧快照 |
 | API-20261125-001 | BackendReady | 新版智能体对话进展与推理档位 |
 | API-20261124-003 | BackendReady | 科研业务流资料目录用途 |
 | API-20261124-002 | BackendReady | 系统数据查询 | 可选资料类型 | 冰川影像筛选 | 复用目录分页 | 当前项目数据发现 | 目录与启动回归 | 共用资料选择器 |
@@ -2329,3 +2330,16 @@ Status: BackendReady。本任务依次完成契约、后端、前端三个职责
 - 合同：业务流版本新增可选 `skill.knowledgeQuestions`，用于记录需要查证的科研问题。业务流输入搜索支持按登记数据和计算成果筛选。
 - 能力目录：增加只读 `search_tools`，复用 `listAgentCapabilities` 的工具注册和策略授权。通用和专业业务流在实际模型请求内共享工具、数据和知识检索。
 - 项目范围：知识条目、文献原文、图谱、Wiki 与智能体引用均按当前项目查询，公开项目使用独立选定范围。知识及数据在提交给模型前重新核验权限；算子计算和审核沿用冻结的流程合同。
+
+## API-20261129-001 - 统一工程快照资源引用
+
+- Status: BackendReady
+- Owner: 工程工作台
+- Endpoints: `POST /api/catalog/workspaces/`、`GET /api/catalog/workspaces/{workspaceId}/`、`POST /api/catalog/workspaces/{workspaceId}/`
+- Change type: 快照字段语义与创建权限响应
+- OpenAPI change: 工程创建明确 403。图层组保存组织信息，子图层保存资源引用，旧图层组的冗余 `sourceResource` 在读取或接收时移除。
+- Mock examples: 沿用原有工程快照对象与通用 403 响应。
+- Frontend reason: 拖动和手动分组只改变图层组织，工程恢复从实际子图层查询资源。
+- Backend implementation notes: 新建与覆盖共用快照依赖校验，覆盖继续校验修订时间，分享与专题图使用同样的快照规范化。
+- Verification: 覆盖旧格式工程、新建和覆盖拒绝私有隐藏图层、分享与 Agent 幂等专项。
+- Result: 工程、分享与专题图统一使用实际图层依赖。

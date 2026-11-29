@@ -44,6 +44,7 @@ from apps.core.principal_visibility import (
 from apps.core.storage import app_path
 from apps.core.storage_locks import StorageLockTimeout, storage_lock
 from apps.catalog.thumbnails import source_for, thumbnail_response
+from apps.projects.workspace_snapshots import normalize_workspace_snapshot
 
 LAYOUT_MAX_BYTES = 512 * 1024
 WORKSPACE_SNAPSHOT_MAX_BYTES = 1024 * 1024
@@ -143,7 +144,9 @@ def _create_map_composition(request):
         composition = MapComposition.objects.create(
             owner=request.user,
             project=project,
-            source_workspace_snapshot=project.snapshot or {},
+            source_workspace_snapshot=normalize_workspace_snapshot(
+                project.snapshot or {}
+            ),
             **values,
         )
     except IntegrityError:
@@ -736,7 +739,7 @@ def _version_values(payload: Any) -> dict[str, Any] | JsonResponse:
         "width_px": width_px,
         "height_px": height_px,
         "note": note,
-        "workspace_snapshot": workspace_snapshot,
+        "workspace_snapshot": normalize_workspace_snapshot(workspace_snapshot),
         "expected_updated_at": expected,
     }
 
@@ -1064,7 +1067,9 @@ def _resource_manifest(snapshot: dict[str, Any]) -> list[dict[str, Any]]:
 def _workspace_snapshot_for_user(
     snapshot: dict[str, Any], user
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
-    result = copy.deepcopy(snapshot if isinstance(snapshot, dict) else {})
+    result = copy.deepcopy(
+        normalize_workspace_snapshot(snapshot) if isinstance(snapshot, dict) else {}
+    )
     groups = result.get("groups")
     if not isinstance(groups, list):
         return result, []
@@ -1135,7 +1140,7 @@ def _serialize_workspace(scene: WorkspaceScene, request_user) -> dict[str, Any]:
         "kind": scene.kind,
         "name": scene.name,
         "description": scene.description,
-        "snapshot": refresh_snapshot(scene.snapshot),
+        "snapshot": refresh_snapshot(normalize_workspace_snapshot(scene.snapshot)),
         "owner": _serialize_user(owner),
         "accessGroups": [
             _serialize_group(group)

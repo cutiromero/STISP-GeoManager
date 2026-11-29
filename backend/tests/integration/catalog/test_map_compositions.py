@@ -72,6 +72,9 @@ class MapCompositionApiTests(TestCase):
         }
 
     def test_create_update_version_publish_preview_and_delete(self):
+        group = {"id": "manual-group", "isManual": True, "children": []}
+        legacy_group = {**group, "sourceResource": {"id": -99}}
+        self.workspace_snapshot["groups"] = [legacy_group]
         response = self.client.post(
             "/api/catalog/map-compositions/",
             data=json.dumps(
@@ -137,16 +140,36 @@ class MapCompositionApiTests(TestCase):
             f"/api/catalog/map-compositions/{composition_id}/versions/",
             data={
                 "image": png_file(320, 240),
-                "payload": json.dumps({
-                    "format": "png", "dpi": 300, "widthPx": 320, "heightPx": 240,
-                    "workspaceSnapshot": self.workspace_snapshot,
-                    "expectedUpdatedAt": update_response.json()["updatedAt"],
-                }),
+                "payload": json.dumps(
+                    {
+                        "format": "png",
+                        "dpi": 300,
+                        "widthPx": 320,
+                        "heightPx": 240,
+                        "workspaceSnapshot": self.workspace_snapshot,
+                        "expectedUpdatedAt": update_response.json()["updatedAt"],
+                    }
+                ),
             },
         )
         self.assertEqual(stale_version.status_code, 409)
-        self.assertEqual(MapCompositionVersion.objects.filter(composition_id=composition_id).count(), 1)
-        self.assertFalse(config.app_path("exports", "map-compositions", str(composition_id), "v2").exists())
+        self.assertEqual(
+            MapCompositionVersion.objects.filter(composition_id=composition_id).count(),
+            1,
+        )
+        stored_version = MapCompositionVersion.objects.get(
+            composition_id=composition_id
+        )
+        self.assertEqual(stored_version.workspace_snapshot["groups"], [group])
+        # Existing versions may have stored the same legacy field before normalization.
+        MapCompositionVersion.objects.filter(pk=stored_version.pk).update(
+            workspace_snapshot=self.workspace_snapshot
+        )
+        self.assertFalse(
+            config.app_path(
+                "exports", "map-compositions", str(composition_id), "v2"
+            ).exists()
+        )
         self.assertEqual(version["snapshotSchemaVersion"], 2)
         self.assertEqual(len(version["snapshotChecksum"]), 64)
         self.assertTrue(
@@ -208,7 +231,9 @@ class MapCompositionApiTests(TestCase):
         restored = WorkspaceScene.objects.get(
             pk=restore_response.json()["project"]["id"]
         )
-        self.assertEqual(restored.snapshot, self.workspace_snapshot)
+        self.assertEqual(
+            restored.snapshot, {**self.workspace_snapshot, "groups": [group]}
+        )
 
         delete_response = self.client.post(
             f"/api/catalog/map-compositions/{composition_id}/",

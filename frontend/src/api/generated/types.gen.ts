@@ -9244,7 +9244,7 @@ export type UserReference = {
 };
 
 /**
- * 工作台轻量快照 JSON。basemapId 保存受控底图标识，旧快照缺省时保留当前底图。前端只保存图层组、顺序、显隐、查询条件、空间范围、资源引用、符号化、栅格渲染引用元数据和视图状态；不得包含 geojson、FeatureCollection.features、属性表行或原始查询结果数据本体。后端拒绝含原始要素集合或超大请求体的快照。绑定平台配色规则的图层在读取时使用当前统一规则投影，symbolization.colorPolicy记录binding=platform及revision；栅格颜色变化后重新请求后台渲染，原始快照和科学数据不回写。普通手工配色不自动绑定。
+ * 工作台轻量快照 JSON。图层组保存名称、顺序、显隐和组级样式，实际资源引用保存在子图层上。服务端读取旧快照或接收旧客户端请求时移除图层组冗余的 sourceResource 字段。basemapId 保存受控底图标识，旧快照缺省时保留当前底图。快照保存查询条件、空间范围、符号化、栅格渲染引用元数据和视图状态，禁止包含 geojson、FeatureCollection.features、属性表行或原始查询结果数据本体。服务端拒绝含原始要素集合或超大请求体的快照。绑定平台配色规则的图层在读取时使用当前统一规则投影，symbolization.colorPolicy记录binding=platform及revision；栅格颜色变化后重新请求后台渲染，原始快照和科学数据不回写。普通手工配色不自动绑定。
  */
 export type WorkspaceSceneSnapshot = {
     [key: string]: unknown;
@@ -19946,6 +19946,10 @@ export type CreateCatalogWorkspaceErrors = {
      * 未认证
      */
     401: ErrorResponse;
+    /**
+     * 权限不足或 CSRF 校验失败
+     */
+    403: ErrorResponse;
     /**
      * 项目或对象不存在，或当前用户无权访问。
      */

@@ -5,6 +5,7 @@ import {
 } from "../symbolization";
 import type { LoadedRasterLayer, LoadedVectorLayer } from "../types";
 import { createEmptyLayerGroup } from "../utils/layerFactory";
+import { resourceFixture } from "../utils/resource.test-fixture";
 import { workbenchLegends } from "./liveLegendData";
 import { effectiveMapLayers } from "./effectiveMapLayers";
 
@@ -13,7 +14,7 @@ function raster(): LoadedRasterLayer {
     id: "raster",
     name: "土地覆盖",
     layerType: "raster",
-    sourceResource: createEmptyLayerGroup().sourceResource,
+    sourceResource: resourceFixture(),
     tileUrl: "/tiles/{z}/{x}/{y}.png",
     visible: true,
     geometryType: "raster",
@@ -28,7 +29,7 @@ function vector(): LoadedVectorLayer {
     id: "vector",
     name: "地质图",
     layerType: "vector",
-    sourceResource: createEmptyLayerGroup().sourceResource,
+    sourceResource: resourceFixture(),
     visible: true,
     geometryType: "Polygon",
     geojson: { type: "FeatureCollection", features: [] },
@@ -53,7 +54,7 @@ describe("live map legends", () => {
   });
 
   it("reflects group/layer visibility and effective opacity", () => {
-    const group = createEmptyLayerGroup();
+    const group = createEmptyLayerGroup("图层组");
     const layer = vector();
     layer.symbolization.opacity = 80;
     group.symbolization.opacity = 50;

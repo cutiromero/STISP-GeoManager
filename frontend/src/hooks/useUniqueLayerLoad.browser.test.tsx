@@ -2,6 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import type { LoadedLayerGroup } from "../types";
 import { createEmptyLayerGroup } from "../utils/layerFactory";
+import { resourceFixture } from "../utils/resource.test-fixture";
 import { resourceLayerKey } from "../utils/uniqueLoadedLayers";
 import { useUniqueLayerLoad } from "./useUniqueLayerLoad";
 import { cloneDefaultVectorSymbolization } from "../symbolization";
@@ -13,7 +14,7 @@ function group(): LoadedLayerGroup {
       id: "existing-layer",
       name: "已有数据",
       layerType: "vector",
-      sourceResource: { ...value.sourceResource, id: 17 },
+      sourceResource: resourceFixture({ id: 17 }),
       geojson: { type: "FeatureCollection", features: [] },
       geometryType: "Polygon",
       visible: false,

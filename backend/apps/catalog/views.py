@@ -79,6 +79,7 @@ from apps.core.principal_visibility import (
     selectable_access_groups_for,
     user_is_visible_to,
 )
+from apps.projects.workspace_snapshots import normalize_workspace_snapshot
 from apps.raster.services import (
     RasterJobError,
     get_job,
@@ -571,6 +572,9 @@ def workspaces(request):
 
 
 def _create_workspace(request):
+    from apps.compute.packages import ComputeError
+    from .workspace_commands import create_workspace
+
     if not has_feature_perm(request.user, "catalog.add_workspacescene"):
         return feature_denied_response(request.user)
     payload = _json_payload(request, max_body_bytes=WORKSPACE_SNAPSHOT_MAX_BODY_BYTES)
@@ -584,13 +588,17 @@ def _create_workspace(request):
         return group_ids
     try:
         with transaction.atomic():
-            scene = WorkspaceScene.objects.create(owner=request.user, **values)
+            scene = create_workspace(user=request.user, **values)
+            access_error = _set_access_groups_with_superadmin(
+                scene, group_ids, request.user
+            )
+            if isinstance(access_error, JsonResponse):
+                transaction.set_rollback(True)
+                return access_error
+    except ComputeError as error:
+        return JsonResponse({"detail": str(error)}, status=error.status)
     except IntegrityError:
         return JsonResponse({"detail": "同名工程已存在"}, status=400)
-    access_error = _set_access_groups_with_superadmin(scene, group_ids, request.user)
-    if isinstance(access_error, JsonResponse):
-        scene.delete()
-        return access_error
     log_operation(
         request.user,
         "工作台",
@@ -777,7 +785,15 @@ def _serialize_workspace(
         "kind": scene.kind,
         "name": scene.name,
         "description": scene.description,
-        **({} if summary else {"snapshot": refresh_snapshot(scene.snapshot)}),
+        **(
+            {}
+            if summary
+            else {
+                "snapshot": refresh_snapshot(
+                    normalize_workspace_snapshot(scene.snapshot)
+                )
+            }
+        ),
         "owner": {
             "id": owner.id if owner else 0,
             "displayName": (

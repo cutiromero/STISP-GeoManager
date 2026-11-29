@@ -28,7 +28,14 @@ export function toSavedWorkspaceGroup(
   group: LoadedLayerGroup,
 ): SavedWorkspaceLayerGroup {
   return {
-    ...group,
+    id: group.id,
+    name: group.name,
+    ...(group.isManual ? { isManual: true } : {}),
+    visible: group.visible,
+    summary: group.summary,
+    createdAt: group.createdAt,
+    metadata: group.metadata,
+    symbolization: group.symbolization,
     children: group.children.map(toSavedWorkspaceLayer),
   };
 }

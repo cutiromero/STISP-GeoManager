@@ -1,6 +1,6 @@
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
 import { cloneDefaultVectorSymbolization } from "../symbolization";
-import { createEmptyLayerGroup } from "../utils/layerFactory";
+import { resourceFixture } from "../utils/resource.test-fixture";
 import {
   attachVectorTilePreview,
   vectorTileSourceOptions,
@@ -31,7 +31,7 @@ function layer(): LoadedVectorLayer {
     id: "p",
     name: "灾害",
     layerType: "vector",
-    sourceResource: createEmptyLayerGroup("p").sourceResource,
+    sourceResource: resourceFixture(),
     geojson: { type: "FeatureCollection", features: [] },
     geometryType: "Point",
     visible: true,

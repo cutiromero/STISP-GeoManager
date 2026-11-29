@@ -65,7 +65,6 @@ export function createVectorLayerGroup(
   return {
     id: groupId,
     name: displayName,
-    sourceResource: resource,
     visible: true,
     summary,
     createdAt: now.toISOString(),
@@ -129,7 +128,6 @@ export function createRasterLayerGroup(
   return {
     id: groupId,
     name: resource.name,
-    sourceResource: resource,
     visible: true,
     summary,
     createdAt: now.toISOString(),
@@ -166,37 +164,9 @@ export function createEmptyLayerGroup(name: string): LoadedLayerGroup {
   const now = new Date();
   const timestamp = now.getTime();
   const groupId = `manual-${timestamp}-${Math.random().toString(36).slice(2, 8)}`;
-  const sourceResource: ResourceListItem = {
-    id: -timestamp,
-    name,
-    code: groupId,
-    dataType: "vector",
-    spatialClass: "spatial",
-    domainType: "vector",
-    category: null,
-    categoryPath: [],
-    classificationStatus: "pending",
-    availableViews: ["map", "table", "metadata"],
-    defaultView: "map",
-    source: "手动创建",
-    provider: "当前用户",
-    dataDate: null,
-    spatialExtent: "",
-    coordinateSystem: "",
-    fileFormat: "",
-    description: "手动创建的图层组",
-    qualityNote: "",
-    sizeBytes: 0,
-    itemCount: 0,
-    status: "active",
-    isQueryable: false,
-    isRenderable: false,
-    updatedAt: now.toISOString(),
-  };
   return {
     id: groupId,
     name,
-    sourceResource,
     isManual: true,
     visible: true,
     summary: "手动图层组",

@@ -2,7 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { page } from "vitest/browser";
 import { cloneDefaultRasterSymbolization } from "../symbolization";
-import { createEmptyLayerGroup } from "../utils/layerFactory";
+import { resourceFixture } from "../utils/resource.test-fixture";
 import type { LoadedRasterLayer } from "../types";
 import WorkbenchLegend from "./WorkbenchLegend";
 
@@ -17,7 +17,7 @@ describe("live legend UI", () => {
       id: "land",
       name: "土地覆盖",
       layerType: "raster",
-      sourceResource: createEmptyLayerGroup().sourceResource,
+      sourceResource: resourceFixture({ dataType: "raster" }),
       tileUrl: "/tiles",
       visible: true,
       symbolization: {

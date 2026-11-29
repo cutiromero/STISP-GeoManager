@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { createEmptyLayerGroup } from "../utils/layerFactory";
+import { resourceFixture } from "../utils/resource.test-fixture";
 import { cloneDefaultVectorSymbolization } from "../symbolization";
 import type {
   LoadedLayerGroup,
@@ -35,7 +36,7 @@ function fixture() {
     metadata: {},
     fields: [],
     sourceResource: {
-      ...group.sourceResource,
+      ...resourceFixture(),
       id: 7,
       itemCount: 39953,
       sizeBytes: 10000000,

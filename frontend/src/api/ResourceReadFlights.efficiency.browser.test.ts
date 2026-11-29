@@ -2,13 +2,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { api, hasCurrentVectorPreview } from "./client";
 import { endBrowserSession, startBrowserSession } from "../auth/browserSession";
 import { resetProjectSession, setActiveProject } from "../projects/session";
-import { createEmptyLayerGroup } from "../utils/layerFactory";
+import { resourceFixture } from "../utils/resource.test-fixture";
 import { setLocale } from "../i18n";
 
 const fetchMock = vi.fn();
 const waitFor = vi.waitFor;
 const resource = {
-  ...createEmptyLayerGroup("input").sourceResource,
+  ...resourceFixture(),
   id: 585,
   updatedAt: "2026-11-09T00:00:00Z",
 };

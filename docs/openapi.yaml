@@ -3749,7 +3749,7 @@ paths:
       tags:
         - 数据目录
       summary: 保存工程
-      description: 在当前项目创建默认仅创建者可见的工程；接受分享的用户获得该工程只读访问，仍须满足项目、功能和底层数据权限。旧 accessGroupIds 不授予访问权，超级管理员保留管理能力。
+      description: 在当前项目创建默认仅创建者可见的工程。保存时核对实际图层的项目、功能和数据访问权限。接受分享的用户获得该工程只读访问，仍须满足项目、功能和底层数据权限。旧 accessGroupIds 不授予访问权，超级管理员保留管理能力。
       operationId: createCatalogWorkspace
       security:
         - sessionAuth: []
@@ -3770,6 +3770,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
         "404":
           description: 项目或对象不存在，或当前用户无权访问。
           content:
@@ -19939,7 +19941,7 @@ components:
     WorkspaceSceneSnapshot:
       type: object
       additionalProperties: true
-      description: 工作台轻量快照 JSON。basemapId 保存受控底图标识，旧快照缺省时保留当前底图。前端只保存图层组、顺序、显隐、查询条件、空间范围、资源引用、符号化、栅格渲染引用元数据和视图状态；不得包含 geojson、FeatureCollection.features、属性表行或原始查询结果数据本体。后端拒绝含原始要素集合或超大请求体的快照。绑定平台配色规则的图层在读取时使用当前统一规则投影，symbolization.colorPolicy记录binding=platform及revision；栅格颜色变化后重新请求后台渲染，原始快照和科学数据不回写。普通手工配色不自动绑定。
+      description: 工作台轻量快照 JSON。图层组保存名称、顺序、显隐和组级样式，实际资源引用保存在子图层上。服务端读取旧快照或接收旧客户端请求时移除图层组冗余的 sourceResource 字段。basemapId 保存受控底图标识，旧快照缺省时保留当前底图。快照保存查询条件、空间范围、符号化、栅格渲染引用元数据和视图状态，禁止包含 geojson、FeatureCollection.features、属性表行或原始查询结果数据本体。服务端拒绝含原始要素集合或超大请求体的快照。绑定平台配色规则的图层在读取时使用当前统一规则投影，symbolization.colorPolicy记录binding=platform及revision；栅格颜色变化后重新请求后台渲染，原始快照和科学数据不回写。普通手工配色不自动绑定。
     WorkspaceScene:
       type: object
       required:

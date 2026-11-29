@@ -613,6 +613,16 @@ def test_all_hidden_and_cross_project_snapshot_dependencies_are_checked(env):
         data_type="table",
         maintainer=env["owner"],
     )
+    group = env["scene"].snapshot["groups"][0]
+    group["sourceResource"] = {"id": hidden.id, "name": hidden.name}
+    env["scene"].save(update_fields=["snapshot"])
+    invitation = invite(env, "workspace", key="legacy-group").json()["id"]
+    assert accept(env, invitation).json()["status"] == "accepted"
+    reader = env["clients"][1]
+    url = f"/api/catalog/workspaces/{env['scene'].id}/?projectTagId={env['project'].id}"
+    detail = reader.get(url)
+    assert detail.status_code == 200
+    assert "sourceResource" not in detail.json()["snapshot"]["groups"][0]
     for resource in (hidden, foreign):
         env["scene"].snapshot = {
             "groups": [
@@ -623,7 +633,11 @@ def test_all_hidden_and_cross_project_snapshot_dependencies_are_checked(env):
             ]
         }
         env["scene"].save()
-        assert invite(env, "workspace").status_code == 403
+        assert (
+            invite(env, "workspace", key=f"hidden-child-{resource.id}").status_code
+            == 403
+        )
+        assert reader.get(url).status_code == 404
 
 
 def test_owner_missing_view_permission_cannot_use_share_fallback(env):

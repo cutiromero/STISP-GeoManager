@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExportOptions } from "../hooks/LayerContext";
 import type { ExportLayerItem, LoadedVectorLayer } from "../types";
 import { createEmptyLayerGroup } from "../utils/layerFactory";
+import { resourceFixture } from "../utils/resource.test-fixture";
 import { cloneDefaultVectorSymbolization } from "../symbolization";
 import { viewportQueryPayload } from "../map/viewportVectorQuery";
 
@@ -172,7 +173,7 @@ describe("MapPage asynchronous layer export polling", () => {
         viewportOnly: true,
         metadata: { 视野查询键: JSON.stringify([7, "v1", body]) },
         fields: [],
-        sourceResource: group.sourceResource,
+        sourceResource: resourceFixture(),
         symbolization: cloneDefaultVectorSymbolization(),
         geojson: preview,
         ...(tiled

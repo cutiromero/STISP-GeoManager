@@ -1232,7 +1232,7 @@ export const listCatalogWorkspaces = <ThrowOnError extends boolean = false>(opti
 /**
  * 保存工程
  *
- * 在当前项目创建默认仅创建者可见的工程；接受分享的用户获得该工程只读访问，仍须满足项目、功能和底层数据权限。旧 accessGroupIds 不授予访问权，超级管理员保留管理能力。
+ * 在当前项目创建默认仅创建者可见的工程。保存时核对实际图层的项目、功能和数据访问权限。接受分享的用户获得该工程只读访问，仍须满足项目、功能和底层数据权限。旧 accessGroupIds 不授予访问权，超级管理员保留管理能力。
  */
 export const createCatalogWorkspace = <ThrowOnError extends boolean = false>(options: Options<CreateCatalogWorkspaceData, ThrowOnError>): RequestResult<CreateCatalogWorkspaceResponses, CreateCatalogWorkspaceErrors, ThrowOnError> => (options.client ?? client).post<CreateCatalogWorkspaceResponses, CreateCatalogWorkspaceErrors, ThrowOnError>({
     security: [{
