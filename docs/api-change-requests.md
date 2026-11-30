@@ -1,5 +1,18 @@
 # API Change Requests
 
+## API-20261130-001 - RGI 7.0 全球冰川编目展板
+
+- Status: BackendReady
+- Owner: codex/xintao。
+- Endpoints: GET /api/ecology/monitoring/glacier-inventory/；GET /api/ecology/monitoring/glacier-inventory/{resourceId}/outlines/。
+- Change type: 冰川监测只读编目与轮廓视窗。
+- OpenAPI change: 分区登记统计、证据等级及限量 GeoJSON。
+- Mock examples: 编目大屏以已登记的原始 RGI 数据开展本地验收。
+- Frontend reason: 从全球分区定位冰川，通过证据等级筛选并查看单条轮廓属性。
+- Backend implementation notes: 每次检查冰川场景、项目权限及资源可见性。视窗读取标准 GeoPackage 的登记图层，保留 RGI 要素编号。
+- Verification: 分区授权、跨日界线视窗、证据筛选、轮廓上限与冰川大屏回归。
+- Result: 冰川遥感监测的「全球冰川编目」。
+
 ## API-20261125-001 - 新版智能体对话进展
 
 - Status: BackendReady
@@ -1043,6 +1056,7 @@ Status: BackendReady。本任务依次完成契约、后端、前端三个职责
 | ID | Status | Endpoint | Change Type | OpenAPI | Mock | Backend | Tests | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | API-20261129-001 | BackendReady | 工程创建与覆盖 | 快照资源引用 | 创建 403、图层组字段语义 | 复用原有快照对象 | 统一快照规范化与依赖校验 | 工程、分享、专题图、Agent 回归 | 支持旧快照 |
+| API-20261130-001 | BackendReady | 冰川监测编目 | 分区总览与视窗读取 | 编目与轮廓 | 真实 RGI 数据验收 | 按项目与资源鉴权 | 分区、筛选、跨日界线 | 大屏全球编目 |
 | API-20261125-001 | BackendReady | 新版智能体对话进展与推理档位 |
 | API-20261124-003 | BackendReady | 科研业务流资料目录用途 |
 | API-20261124-002 | BackendReady | 系统数据查询 | 可选资料类型 | 冰川影像筛选 | 复用目录分页 | 当前项目数据发现 | 目录与启动回归 | 共用资料选择器 |

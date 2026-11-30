@@ -24,6 +24,8 @@
 
 `GET /api/ecology/monitoring/official/?scene=glacier` 使用相同的项目、功能和来源权限。第一项来源为配对原始栅格；该栅格有已登记默认瓦片样式时响应附带 `comparison` 的资源和瓦片参数。`references` 提供同项目、已授权的 PDF/JPEG 等参考资料目录信息。分类有效覆盖率与类别码占比都来自交接原生网格；冰川场景不开放在线解译或预测成果登记。
 
+`GET /api/ecology/monitoring/glacier-inventory/` 返回当前冰川监测项目获准访问、具有 RGI 7.0 DOI 登记的分区及证据等级统计。`GET /api/ecology/monitoring/glacier-inventory/{resourceId}/outlines/` 逐次核对资源权限，按 WGS84 视窗和可选 `surgeType` 读取标准 GeoPackage，返回有要素数及坐标数上限的简化 GeoJSON。
+
 ## 效率回归与并发复用
 
 资源概况、可视化统计和显示查询的前端读取统一由`ReadFlights`合并相同在途请求；登录、项目、资源修订、参数及写入边界隔离。完整响应不在完成后缓存，取消与数据副本按使用者隔离。瓦片就绪与未就绪状态只在当前会话短期复用，实际请求仍鉴权。

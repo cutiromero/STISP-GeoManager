@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.conf.urls.static import static
 from django.urls import include, path, re_path
+from django.views.decorators.gzip import gzip_page
 
 from apps.core.views import frontend_app
 from apps.core.frontend_assets import historical_asset
@@ -9,6 +10,7 @@ from apps.ecology.monitoring_views import (
     monitoring,
     wildfire_catalog,
     official_monitoring,
+    glacier_inventory,
     publish_monitoring,
 )
 from apps.ecology.source_catalog_views import (
@@ -33,6 +35,11 @@ urlpatterns = [
     path("api/ecology/monitoring/", monitoring),
     path("api/ecology/monitoring/official/", official_monitoring),
     path("api/ecology/monitoring/registration/", publish_monitoring),
+    path("api/ecology/monitoring/glacier-inventory/", glacier_inventory),
+    path(
+        "api/ecology/monitoring/glacier-inventory/<int:resource_id>/outlines/",
+        gzip_page(glacier_inventory),
+    ),
     path("api/ecology/wildfire/catalog/", wildfire_catalog),
     path("api/business-flows/", include("apps.business_flows.urls")),
     re_path(r"^static/assets/(?P<asset_path>.+)$", historical_asset),

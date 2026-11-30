@@ -40,6 +40,9 @@ import { metricIds, type MonitorDataSource } from "../monitor/types";
 import { useMonitor } from "../monitor/useMonitor";
 import "./ecology-monitor.css";
 
+const GlacierInventoryDashboard = lazy(
+  () => import("../monitor/GlacierInventoryDashboard"),
+);
 const MonitorGlobe = lazy(() => import("../monitor/MonitorGlobe"));
 const OfficialMonitoringDashboard = lazy(
   () => import("../monitor/OfficialMonitoringDashboard"),
@@ -64,6 +67,8 @@ export default function EcologyMonitorPage() {
   const selectedScene = choices.includes(search.get("scene") ?? "")
     ? search.get("scene")!
     : choices[0];
+  const showInventory =
+    selectedScene === "glacier" && search.get("view") === "inventory";
   const source = useMemo(
     () =>
       project && config?.source === "tarim_poplar_mock"
@@ -108,10 +113,18 @@ export default function EcologyMonitorPage() {
       }}
     >
       <App>
-        {selectedScene === "landcover" ||
-        selectedScene === "spartina" ||
-        selectedScene === "wildfire" ||
-        selectedScene === "glacier" ? (
+        {showInventory ? (
+          <Suspense fallback={<Spin />}>
+            <GlacierInventoryDashboard
+              key={`${user?.id ?? "visitor"}:${project.id}:${i18n.resolvedLanguage}`}
+              config={config}
+              navigation={sceneNavigation()}
+            />
+          </Suspense>
+        ) : selectedScene === "landcover" ||
+          selectedScene === "spartina" ||
+          selectedScene === "wildfire" ||
+          selectedScene === "glacier" ? (
           <Suspense fallback={<Spin />}>
             <OfficialMonitoringDashboard
               key={`${user?.id ?? "visitor"}:${project.id}:${selectedScene}:${i18n.resolvedLanguage}`}
@@ -135,32 +148,68 @@ export default function EcologyMonitorPage() {
   );
 
   function sceneNavigation() {
-    if (choices.length < 2) return null;
+    if (choices.length < 2 && selectedScene !== "glacier") return null;
+    function glacierView(inventory: boolean) {
+      setSearch((previous) => {
+        const next = new URLSearchParams(previous);
+        next.set("scene", "glacier");
+        next.set("projectTagId", String(project!.id));
+        if (inventory) next.set("view", "inventory");
+        else next.delete("view");
+        return next;
+      });
+    }
     return (
       <Space
         className="monitor-scene-navigation"
         role="navigation"
         aria-label={t("remoteMonitor.scenes")}
       >
-        {choices.map((scene) => (
-          <Button
-            key={scene}
-            size="small"
-            type={scene === selectedScene ? "primary" : "default"}
-            aria-pressed={scene === selectedScene}
-            aria-label={t(`remoteMonitor.${scene}`)}
-            onClick={() =>
-              setSearch((previous) => {
-                const next = new URLSearchParams(previous);
-                next.set("scene", scene);
-                next.set("projectTagId", String(project!.id));
-                return next;
-              })
-            }
+        {choices.length > 1 &&
+          choices.map((scene) => (
+            <Button
+              key={scene}
+              size="small"
+              type={scene === selectedScene ? "primary" : "default"}
+              aria-pressed={scene === selectedScene}
+              aria-label={t(`remoteMonitor.${scene}`)}
+              onClick={() =>
+                setSearch((previous) => {
+                  const next = new URLSearchParams(previous);
+                  next.set("scene", scene);
+                  if (scene !== selectedScene) next.delete("view");
+                  next.set("projectTagId", String(project!.id));
+                  return next;
+                })
+              }
+            >
+              {t(`remoteMonitor.${scene}`)}
+            </Button>
+          ))}
+        {selectedScene === "glacier" && (
+          <Space.Compact
+            className="glacier-view-switch"
+            role="group"
+            aria-label="冰川监测视图"
           >
-            {t(`remoteMonitor.${scene}`)}
-          </Button>
-        ))}
+            <Button
+              size="small"
+              type={showInventory ? "default" : "primary"}
+              aria-pressed={!showInventory}
+              onClick={() => glacierView(false)}
+            >
+              解译与变化
+            </Button>
+            <Button
+              size="small"
+              type={showInventory ? "primary" : "default"}
+              aria-pressed={showInventory}
+              onClick={() => glacierView(true)}
+            >
+              全球冰川编目
+            </Button>
+          </Space.Compact>
+        )}
       </Space>
     );
   }

@@ -28,6 +28,7 @@ export default function MonitorDashboardFrame({
   updatedAt,
   sourceLabel,
   status,
+  footerNote,
   scene,
   displayOnly = false,
   children,
@@ -38,6 +39,7 @@ export default function MonitorDashboardFrame({
   updatedAt?: string;
   sourceLabel: ReactNode;
   status: (state: MonitorFrameState) => ReactNode;
+  footerNote?: ReactNode;
   scene?: string;
   displayOnly?: boolean;
   children: (state: MonitorFrameState) => ReactNode;
@@ -133,15 +135,16 @@ export default function MonitorDashboardFrame({
             {status(state)}
           </span>
           <span>
-            {displayOnly
-              ? scene === "glacier"
-                ? "登记期不是影像拍摄日期"
-                : "以登记的实际观测期与统计口径为准"
-              : t(
-                  reducedMotion
-                    ? "monitor.motionReduced"
-                    : "monitor.rotationHint",
-                )}
+            {footerNote ??
+              (displayOnly
+                ? scene === "glacier"
+                  ? "登记期不是影像拍摄日期"
+                  : "以登记的实际观测期与统计口径为准"
+                : t(
+                    reducedMotion
+                      ? "monitor.motionReduced"
+                      : "monitor.rotationHint",
+                  ))}
           </span>
           <span>{sourceLabel}</span>
         </footer>

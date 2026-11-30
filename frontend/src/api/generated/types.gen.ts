@@ -4586,6 +4586,78 @@ export type OfficialMonitoringList = {
 };
 
 /**
+ * 当前项目可读的 RGI 7.0 冰川编目。
+ */
+export type GlacierInventory = {
+    /**
+     * 冰川编目数据 DOI。
+     */
+    doi: string;
+    /**
+     * 对应 surge_type 0 至 3 的证据等级。
+     */
+    evidenceLabels: [
+        string,
+        string,
+        string,
+        string
+    ];
+    /**
+     * 按 RGI 一级分区编号排列的登记资源。
+     */
+    regions: Array<GlacierInventoryRegion>;
+};
+
+/**
+ * 一条已登记的一级分区轮廓资源及统计。
+ */
+export type GlacierInventoryRegion = {
+    /**
+     * 分区轮廓资源编号。
+     */
+    resourceId: number;
+    /**
+     * RGI 一级分区编号。
+     */
+    code: string;
+    /**
+     * 项目中登记的完整名称。
+     */
+    name: string;
+    /**
+     * 轮廓的 WGS84 外接范围。
+     */
+    bounds: Array<number>;
+    /**
+     * 登记的分区总轮廓数。
+     */
+    outlineCount: number;
+    /**
+     * 对应四个证据等级的轮廓数。
+     */
+    evidenceCounts: [
+        number,
+        number,
+        number,
+        number
+    ];
+};
+
+/**
+ * 用于地图渲染的简化轮廓。
+ */
+export type GlacierInventoryOutlines = {
+    /**
+     * 要素属性包括 rgi_id、glac_name、area_km2、src_date 和 surge_type。
+     */
+    outlines: GeoJsonFeatureCollection;
+    /**
+     * 视窗内超出展示预算时为 true。
+     */
+    limited: boolean;
+};
+
+/**
  * 已核对访问权限的正式登记产品与持久地图展示。
  */
 export type OfficialMonitoringProduct = MonitoringProduct & {
@@ -16642,6 +16714,106 @@ export type GetOfficialMonitoringResponses = {
 };
 
 export type GetOfficialMonitoringResponse = GetOfficialMonitoringResponses[keyof GetOfficialMonitoringResponses];
+
+export type GetGlacierInventoryData = {
+    body?: never;
+    headers: {
+        /**
+         * 当前项目编号。
+         */
+        'X-Project-Id': number;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/ecology/monitoring/glacier-inventory/';
+};
+
+export type GetGlacierInventoryErrors = {
+    /**
+     * 请求错误
+     */
+    400: ErrorResponse;
+    /**
+     * 未认证
+     */
+    401: ErrorResponse;
+    /**
+     * 权限不足或 CSRF 校验失败
+     */
+    403: ErrorResponse;
+};
+
+export type GetGlacierInventoryError = GetGlacierInventoryErrors[keyof GetGlacierInventoryErrors];
+
+export type GetGlacierInventoryResponses = {
+    /**
+     * 编目来源、证据等级和分区统计。
+     */
+    200: GlacierInventory;
+};
+
+export type GetGlacierInventoryResponse = GetGlacierInventoryResponses[keyof GetGlacierInventoryResponses];
+
+export type GetGlacierInventoryOutlinesData = {
+    body?: never;
+    headers: {
+        /**
+         * 当前项目编号。
+         */
+        'X-Project-Id': number;
+    };
+    path: {
+        /**
+         * 分区轮廓资源编号。
+         */
+        resourceId: number;
+    };
+    query: {
+        /**
+         * WGS84 视窗 west,south,east,north，最大 16° × 10°。起始经度为 [-180,180)，跨日界线时 east 可大于 180。
+         */
+        bbox: string;
+        /**
+         * 跃动证据等级，省略时包含所有等级。
+         */
+        surgeType?: number;
+    };
+    url: '/api/ecology/monitoring/glacier-inventory/{resourceId}/outlines/';
+};
+
+export type GetGlacierInventoryOutlinesErrors = {
+    /**
+     * 请求错误
+     */
+    400: ErrorResponse;
+    /**
+     * 未认证
+     */
+    401: ErrorResponse;
+    /**
+     * 权限不足或 CSRF 校验失败
+     */
+    403: ErrorResponse;
+    /**
+     * 资源不存在
+     */
+    404: ErrorResponse;
+    /**
+     * 分区矢量数据暂不可读。
+     */
+    503: ErrorResponse;
+};
+
+export type GetGlacierInventoryOutlinesError = GetGlacierInventoryOutlinesErrors[keyof GetGlacierInventoryOutlinesErrors];
+
+export type GetGlacierInventoryOutlinesResponses = {
+    /**
+     * 视窗内的简化轮廓及截断标记。
+     */
+    200: GlacierInventoryOutlines;
+};
+
+export type GetGlacierInventoryOutlinesResponse = GetGlacierInventoryOutlinesResponses[keyof GetGlacierInventoryOutlinesResponses];
 
 export type RegisterMonitoringOutputData = {
     /**

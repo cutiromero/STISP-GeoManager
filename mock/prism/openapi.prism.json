@@ -858,6 +858,144 @@
         }
       }
     },
+    "/api/ecology/monitoring/glacier-inventory/": {
+      "get": {
+        "tags": [
+          "数据目录"
+        ],
+        "operationId": "getGlacierInventory",
+        "summary": "读取当前冰川监测项目登记的 RGI 7.0 编目",
+        "description": "仅返回当前项目有权访问的 RGI 7.0 分区及登记时核对的跃动证据数量。",
+        "security": [
+          {
+            "sessionAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Project-Id",
+            "in": "header",
+            "required": true,
+            "description": "当前项目编号。",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "编目来源、证据等级和分区统计。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlacierInventory"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          }
+        }
+      }
+    },
+    "/api/ecology/monitoring/glacier-inventory/{resourceId}/outlines/": {
+      "get": {
+        "tags": [
+          "数据目录"
+        ],
+        "operationId": "getGlacierInventoryOutlines",
+        "summary": "按地图视窗读取 RGI 7.0 轮廓",
+        "description": "从当前项目有权访问的标准 GeoPackage 读取简化展示轮廓。单次最多 750 条，受坐标预算限制。",
+        "security": [
+          {
+            "sessionAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "X-Project-Id",
+            "in": "header",
+            "required": true,
+            "description": "当前项目编号。",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "resourceId",
+            "in": "path",
+            "required": true,
+            "description": "分区轮廓资源编号。",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
+          },
+          {
+            "name": "bbox",
+            "in": "query",
+            "required": true,
+            "description": "WGS84 视窗 west,south,east,north，最大 16° × 10°。起始经度为 [-180,180)，跨日界线时 east 可大于 180。",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "surgeType",
+            "in": "query",
+            "description": "跃动证据等级，省略时包含所有等级。",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 3
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "视窗内的简化轮廓及截断标记。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GlacierInventoryOutlines"
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "403": {
+            "$ref": "#/components/responses/Forbidden"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          },
+          "503": {
+            "description": "分区矢量数据暂不可读。",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/ecology/monitoring/registration/": {
       "post": {
         "tags": [
@@ -39892,6 +40030,104 @@
             "items": {
               "$ref": "#/components/schemas/OfficialMonitoringProduct"
             }
+          }
+        }
+      },
+      "GlacierInventory": {
+        "type": "object",
+        "description": "当前项目可读的 RGI 7.0 冰川编目。",
+        "required": [
+          "doi",
+          "evidenceLabels",
+          "regions"
+        ],
+        "properties": {
+          "doi": {
+            "type": "string",
+            "description": "冰川编目数据 DOI。"
+          },
+          "evidenceLabels": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "对应 surge_type 0 至 3 的证据等级。",
+            "items": {
+              "type": "string"
+            }
+          },
+          "regions": {
+            "type": "array",
+            "description": "按 RGI 一级分区编号排列的登记资源。",
+            "items": {
+              "$ref": "#/components/schemas/GlacierInventoryRegion"
+            }
+          }
+        }
+      },
+      "GlacierInventoryRegion": {
+        "type": "object",
+        "description": "一条已登记的一级分区轮廓资源及统计。",
+        "required": [
+          "resourceId",
+          "code",
+          "name",
+          "bounds",
+          "outlineCount",
+          "evidenceCounts"
+        ],
+        "properties": {
+          "resourceId": {
+            "type": "integer",
+            "minimum": 1,
+            "description": "分区轮廓资源编号。"
+          },
+          "code": {
+            "type": "string",
+            "description": "RGI 一级分区编号。"
+          },
+          "name": {
+            "type": "string",
+            "description": "项目中登记的完整名称。"
+          },
+          "bounds": {
+            "type": "array",
+            "description": "轮廓的 WGS84 外接范围。",
+            "items": {
+              "type": "number"
+            }
+          },
+          "outlineCount": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "登记的分区总轮廓数。"
+          },
+          "evidenceCounts": {
+            "type": "array",
+            "minItems": 4,
+            "maxItems": 4,
+            "description": "对应四个证据等级的轮廓数。",
+            "items": {
+              "type": "integer",
+              "minimum": 0
+            }
+          }
+        }
+      },
+      "GlacierInventoryOutlines": {
+        "type": "object",
+        "description": "用于地图渲染的简化轮廓。",
+        "required": [
+          "outlines",
+          "limited"
+        ],
+        "properties": {
+          "outlines": {
+            "$ref": "#/components/schemas/GeoJSONFeatureCollection",
+            "description": "要素属性包括 rgi_id、glac_name、area_km2、src_date 和 surge_type。"
+          },
+          "limited": {
+            "type": "boolean",
+            "description": "视窗内超出展示预算时为 true。"
           }
         }
       },

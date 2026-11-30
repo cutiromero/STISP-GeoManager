@@ -1,0 +1,309 @@
+.glacier-view-switch {
+  margin-inline-start: 4px;
+}
+
+.monitor-layout.glacier-inventory {
+  --glacier-ice: #8bd6f2;
+  --glacier-rule: #203848;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 25%);
+  gap: 16px;
+}
+
+.glacier-inventory-map,
+.glacier-inventory-insights {
+  min-width: 0;
+  min-height: 0;
+  background: #081522;
+  border: 1px solid var(--glacier-rule);
+  border-radius: 8px;
+}
+
+.glacier-inventory-map {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+.glacier-map-canvas {
+  position: absolute;
+  inset: 0;
+  background: #0a1722;
+}
+
+.glacier-map-tools {
+  position: absolute;
+  inset: 16px 16px auto;
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
+  pointer-events: none;
+}
+
+.glacier-map-tools > div,
+.glacier-map-status {
+  padding: 9px 12px;
+  background: #081824f2;
+  border: 1px solid #426174;
+  border-radius: 6px;
+  color: #bccfdd;
+}
+
+.glacier-map-tools h2,
+.glacier-inventory-heading h2,
+.glacier-section-title h3 {
+  margin: 0;
+  color: #edf7fc;
+  font-weight: 600;
+}
+
+.glacier-map-tools h2,
+.glacier-inventory-heading h2 {
+  font-size: 1.1rem;
+}
+
+.glacier-map-tools span,
+.glacier-map-status,
+.glacier-inventory-section label,
+.glacier-section-title small {
+  font-size: 0.78rem;
+}
+
+.glacier-map-tools .glacier-map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 5px;
+  pointer-events: auto;
+}
+
+.glacier-map-actions .ant-btn span {
+  color: inherit;
+}
+
+.glacier-map-status {
+  position: absolute;
+  bottom: 26px;
+  left: 16px;
+  max-width: calc(100% - 72px);
+}
+
+.glacier-map-status .ant-btn {
+  margin-inline-start: 4px;
+}
+
+.glacier-map-canvas .mapboxgl-ctrl-bottom-right .mapboxgl-ctrl-group {
+  margin-bottom: 26px;
+}
+
+.glacier-region-marker {
+  display: grid;
+  place-items: center;
+  width: 29px;
+  height: 29px;
+  padding: 0;
+  background: #081824;
+  border: 1px solid var(--marker-color);
+  border-radius: 50%;
+  color: var(--marker-color);
+  font:
+    600 0.75rem Inter,
+    sans-serif;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.glacier-region-marker:hover,
+.glacier-region-marker:focus-visible {
+  background: var(--marker-color);
+  color: #081824;
+  z-index: 1;
+}
+
+.glacier-inventory-insights {
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+  padding: 17px;
+  scrollbar-color: #365666 transparent;
+}
+
+.glacier-inventory-heading,
+.glacier-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.glacier-inventory-heading > span {
+  color: var(--glacier-ice);
+  font-size: 0.78rem;
+}
+
+.glacier-inventory-section {
+  flex: none;
+  border-top: 1px solid var(--glacier-rule);
+  margin-top: 15px;
+  padding-top: 13px;
+}
+
+.glacier-inventory-section label {
+  display: block;
+  margin-bottom: 6px;
+  color: #b5cbd8;
+}
+
+.glacier-inventory-section .ant-select {
+  width: 100%;
+}
+
+.glacier-inventory-totals {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr);
+  gap: 14px;
+  padding-top: 13px;
+}
+
+.glacier-inventory-totals div {
+  display: grid;
+  gap: 3px;
+}
+
+.glacier-inventory-totals span {
+  color: #b5cbd8;
+  font-size: 0.8rem;
+}
+
+.glacier-inventory-totals strong {
+  color: var(--glacier-ice);
+  font-size: 1.5rem;
+  line-height: 1.17;
+}
+
+.glacier-catalog-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 11px;
+  font-size: 0.78rem;
+  color: var(--glacier-ice);
+}
+
+.glacier-inventory-insights strong {
+  font-variant-numeric: tabular-nums;
+}
+
+.glacier-section-title {
+  min-height: 23px;
+}
+
+.glacier-section-title h3 {
+  font-size: 0.9rem;
+}
+
+.glacier-section-title small {
+  color: #b5cbd8;
+}
+
+.glacier-evidence-list,
+.glacier-region-scroll {
+  display: grid;
+  gap: 2px;
+  margin-top: 6px;
+}
+
+.glacier-evidence-list .ant-btn,
+.glacier-region-scroll .ant-btn {
+  display: grid;
+  width: 100%;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 8px;
+  justify-content: normal;
+  text-align: left;
+  height: auto;
+  min-height: 31px;
+  padding: 4px 8px;
+  white-space: normal;
+}
+
+.glacier-evidence-list .ant-btn[aria-pressed="true"],
+.glacier-region-scroll .ant-btn[aria-pressed="true"] {
+  background: #123243;
+  border-color: #406d83;
+}
+
+.glacier-evidence-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  display: inline-block;
+}
+
+.glacier-region-list {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 134px;
+}
+
+.glacier-region-scroll {
+  overflow-y: auto;
+  scrollbar-color: #365666 transparent;
+}
+
+.glacier-region-code {
+  color: #a7c5d5;
+  font-variant-numeric: tabular-nums;
+}
+
+.glacier-outline-detail code {
+  display: block;
+  margin: 4px 0 12px;
+  color: var(--glacier-ice);
+  overflow-wrap: anywhere;
+}
+
+.glacier-outline-detail dl {
+  margin: 0;
+}
+
+.glacier-outline-detail dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 7px;
+}
+
+.glacier-outline-detail dt {
+  color: #b5cbd8;
+}
+.glacier-outline-detail dd {
+  margin: 0;
+  text-align: right;
+}
+
+@media (max-width: 920px) {
+  .monitor-layout.glacier-inventory {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(340px, 57vh) auto;
+  }
+
+  .glacier-region-scroll {
+    max-height: 220px;
+  }
+}
+
+@media (max-width: 480px) {
+  .glacier-map-tools {
+    inset: 9px 9px auto;
+  }
+  .glacier-map-status {
+    left: 9px;
+  }
+  .glacier-inventory-insights {
+    padding: 13px;
+  }
+}
