@@ -134,6 +134,18 @@ it("presents the real 90-entry collection as one connected overview on desktop a
     ).toHaveLength(4),
   );
   const stage = container.querySelector(".knowledge-network-stage")!;
+  const markerShadow = stage.querySelector(".knowledge-node-shadow")!;
+  const markerLight = stage.querySelector(".knowledge-node-light")!;
+  expect(markerShadow).toHaveAttribute(
+    "fill",
+    expect.stringContaining("-depth-shadow"),
+  );
+  expect(markerLight).toHaveAttribute(
+    "fill",
+    expect.stringContaining("-node-light"),
+  );
+  expect(getComputedStyle(markerShadow).pointerEvents).toBe("none");
+  expect(getComputedStyle(markerLight).pointerEvents).toBe("none");
   await waitFor(() => expect(stage).toHaveClass("is-opening"));
   const line = stage.querySelector(".knowledge-edge-line")!;
   expect(getComputedStyle(line).animationName).toBe(

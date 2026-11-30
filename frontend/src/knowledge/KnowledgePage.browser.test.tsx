@@ -163,7 +163,7 @@ describe("knowledge network and records", () => {
     expect(screen.getByRole("dialog")).toBeVisible();
   });
 
-  it("keeps canvas feedback aligned after zoom without changing the node filter", async () => {
+  it("clears the node filter on a blank tap after zoom, but keeps it when panning", async () => {
     vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(
       () => {},
     );
@@ -178,6 +178,16 @@ describe("knowledge network and records", () => {
     const location = new DOMPoint(200, 120).matrixTransform(
       svg.getScreenCTM()!,
     );
+    const drag = {
+      pointerId: 9,
+      button: 0,
+      clientX: location.x,
+      clientY: location.y,
+    };
+    fireEvent.pointerDown(canvas, drag);
+    fireEvent.pointerMove(svg, { ...drag, clientX: location.x + 24 });
+    fireEvent.pointerUp(svg, { ...drag, clientX: location.x + 24 });
+    expect(node).toHaveAttribute("aria-pressed", "true");
     for (let pointerId = 1; pointerId <= 4; pointerId += 1) {
       const pointer = {
         pointerId,
@@ -198,10 +208,14 @@ describe("knowledge network and records", () => {
     const actual = new DOMPoint(0, 0).matrixTransform(feedback.getScreenCTM()!);
     expect(actual.x).toBeCloseTo(location.x, 1);
     expect(actual.y).toBeCloseTo(location.y, 1);
-    expect(node).toHaveAttribute("aria-pressed", "true");
+    expect(node).toHaveAttribute("aria-pressed", "false");
+    expect(screen.getByLabelText("知识网络缩放比例")).toHaveTextContent("120%");
     expect(
-      screen.queryByRole("button", { name: privateEntry.title, exact: true }),
-    ).not.toBeInTheDocument();
+      screen.getByRole("complementary", { name: "概念索引" }),
+    ).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: privateEntry.title, exact: true }),
+    ).toBeVisible();
     await waitFor(() =>
       expect(
         container.querySelector(".knowledge-network-feedback"),

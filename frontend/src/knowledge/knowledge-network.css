@@ -351,6 +351,34 @@
   vector-effect: non-scaling-stroke;
 }
 
+.knowledge-node-light,
+.knowledge-node-shadow {
+  pointer-events: none;
+}
+
+.knowledge-node-shadow {
+  transform-box: fill-box;
+  transform-origin: center;
+  transition:
+    transform 180ms ease-out,
+    opacity 180ms ease-out;
+}
+
+.knowledge-network-node:is(:hover, :focus-visible, .is-selected)
+  .knowledge-node-shadow {
+  opacity: 0.78;
+  transform: translate(2px, 3px) scale(1.18, 0.92);
+}
+
+.knowledge-anchor-depth {
+  fill: currentColor;
+  fill-opacity: 0.75;
+  stroke: #253d47;
+  stroke-opacity: 0.52;
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+}
+
 .knowledge-node-halo,
 .knowledge-anchor-halo {
   fill: currentColor;
@@ -640,8 +668,13 @@
   .knowledge-atlas .knowledge-edge-line,
   .knowledge-atlas .knowledge-navigation-link,
   .knowledge-atlas .knowledge-network-node,
-  .knowledge-atlas .knowledge-network-anchor {
+  .knowledge-atlas .knowledge-network-anchor,
+  .knowledge-atlas .knowledge-node-shadow {
     transition: none;
+  }
+
+  .knowledge-atlas .knowledge-node-shadow {
+    transform: none;
   }
 
   .knowledge-atlas .knowledge-edge-trace,

@@ -548,12 +548,15 @@ export default function KnowledgeNetwork({
                 if (start?.pointer !== event.pointerId) return;
                 if (!start.moved) {
                   if (start.id) selectNode(start.id);
-                  else
+                  else {
+                    clearNode();
+                    setHovered(null);
                     showFeedback(
                       "canvas",
                       coordinate(event.clientX, event.clientY),
                       16,
                     );
+                  }
                 }
                 drag.current = null;
                 if (svg.current?.hasPointerCapture(event.pointerId))
@@ -574,6 +577,7 @@ export default function KnowledgeNetwork({
                   width="24"
                   height="24"
                   patternUnits="userSpaceOnUse"
+                  patternTransform="matrix(1 .07 -.32 .86 0 0)"
                 >
                   <path
                     d="M 24 0 H 0 V 24"
@@ -582,6 +586,34 @@ export default function KnowledgeNetwork({
                     strokeOpacity=".14"
                   />
                 </pattern>
+                <radialGradient
+                  id={`${graphId}-node-light`}
+                  cx="29%"
+                  cy="22%"
+                  r="82%"
+                >
+                  <stop offset="0%" stopColor="#fff" stopOpacity=".94" />
+                  <stop offset="26%" stopColor="#fff" stopOpacity=".48" />
+                  <stop offset="53%" stopColor="#fff" stopOpacity=".035" />
+                  <stop offset="77%" stopColor="#112d40" stopOpacity=".17" />
+                  <stop offset="100%" stopColor="#101d2b" stopOpacity=".65" />
+                </radialGradient>
+                <radialGradient id={`${graphId}-depth-shadow`}>
+                  <stop offset="6%" stopColor="#233b49" stopOpacity=".45" />
+                  <stop offset="100%" stopColor="#233b49" stopOpacity="0" />
+                </radialGradient>
+                <linearGradient
+                  id={`${graphId}-anchor-light`}
+                  x1="0%"
+                  y1="0%"
+                  x2="100%"
+                  y2="100%"
+                >
+                  <stop offset="0%" stopColor="#fff" stopOpacity=".74" />
+                  <stop offset="42%" stopColor="#fff" stopOpacity=".11" />
+                  <stop offset="58%" stopColor="#112d40" stopOpacity=".19" />
+                  <stop offset="100%" stopColor="#112d40" stopOpacity=".62" />
+                </linearGradient>
               </defs>
               <rect
                 ref={canvas}
@@ -681,6 +713,7 @@ export default function KnowledgeNetwork({
                   );
                 })}
                 {[...points.values()].map((node) => {
+                  const radius = nodeRadius(node.degree);
                   const active = selected === node.id || hovered === node.id;
                   const labeled =
                     active ||
@@ -725,20 +758,26 @@ export default function KnowledgeNetwork({
                         }
                       }}
                     >
-                      <circle
-                        className="knowledge-node-halo"
-                        r={nodeRadius(node.degree) + 8}
+                      <ellipse
+                        className="knowledge-node-shadow"
+                        cx={radius * 0.32}
+                        cy={radius * 0.92}
+                        rx={radius * 1.22}
+                        ry={radius * 0.57}
+                        fill={`url(#${graphId}-depth-shadow)`}
+                        aria-hidden="true"
                       />
+                      <circle className="knowledge-node-halo" r={radius + 8} />
+                      <circle className="knowledge-node-core" r={radius} />
                       <circle
-                        className="knowledge-node-core"
-                        r={nodeRadius(node.degree)}
+                        className="knowledge-node-light"
+                        r={radius - 0.55}
+                        fill={`url(#${graphId}-node-light)`}
+                        aria-hidden="true"
                       />
                       <text
                         x={nodeLabels.get(node.id)?.x ?? 0}
-                        y={
-                          nodeLabels.get(node.id)?.y ??
-                          nodeRadius(node.degree) + 17
-                        }
+                        y={nodeLabels.get(node.id)?.y ?? radius + 17}
                         textAnchor="middle"
                       >
                         {node.id.length > (active ? 24 : 12)
@@ -757,6 +796,13 @@ export default function KnowledgeNetwork({
                     (item) => item.id === anchor.domain,
                   );
                   const fullLabel = domain?.label ?? anchor.label;
+                  const facet = {
+                    x: -anchor.radius * 0.7,
+                    y: -anchor.radius * 0.7,
+                    width: anchor.radius * 1.4,
+                    height: anchor.radius * 1.4,
+                    rx: 3,
+                  };
                   return (
                     <g
                       key={anchor.id}
@@ -770,12 +816,19 @@ export default function KnowledgeNetwork({
                         r={anchor.radius + 6}
                       />
                       <rect
+                        {...facet}
+                        className="knowledge-anchor-depth"
+                        transform="translate(1 3) rotate(45)"
+                      />
+                      <rect
+                        {...facet}
                         className="knowledge-anchor-core"
-                        x={-anchor.radius * 0.7}
-                        y={-anchor.radius * 0.7}
-                        width={anchor.radius * 1.4}
-                        height={anchor.radius * 1.4}
-                        rx={3}
+                        transform="rotate(45)"
+                      />
+                      <rect
+                        {...facet}
+                        className="knowledge-node-light"
+                        fill={`url(#${graphId}-anchor-light)`}
                         transform="rotate(45)"
                       />
                       <text
