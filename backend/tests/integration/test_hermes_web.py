@@ -146,6 +146,114 @@ def test_sse_retains_native_frame_and_checks_browser_session(
     assert b"".join(response.streaming_content) == b""
 
 
+def test_replayed_admission_recovers_run_pointer_and_preserves_newer_run(
+    setup_agent,  # noqa: F811
+    monkeypatch,
+    settings,
+):
+    env = setup_agent
+    settings.HERMES_WEB_ENABLED = True
+    monkeypatch.setenv("STISP_HERMES_GATEWAY_KEY", "gateway-test")
+    with project_scope(env["scope"]):
+        session = HermesSession.objects.create(
+            owner=env["user"], mode="agent", title="新会话"
+        )
+    session_id = gateway.platform_session_id(session.pk)
+    recovering = RUN
+    created = 0
+
+    def request(method, path, **kwargs):
+        if method == "POST":
+            return {"run_id": recovering, "status": "running", "replayed": True}
+        assert path == f"/v1/runs/{recovering}"
+        return {"run_id": recovering, "session_id": session_id, "created_at": created}
+
+    monkeypatch.setattr(gateway, "request", request)
+
+    def submit():
+        response = env["client"].post(
+            BASE + "/v1/runs",
+            {"session_id": session_id, "input": "恢复研究任务"},
+            content_type="application/json",
+            HTTP_IDEMPOTENCY_KEY="restore",
+            **env["header"],
+        )
+        assert response.status_code == 202, response.content
+        session.refresh_from_db()
+
+    submit()
+    assert session.last_run_id == RUN and session.title == "恢复研究任务"
+    recovering = "run_" + "2" * 32
+    submit()
+    assert session.last_run_id == RUN
+    created = session.updated_at.timestamp() + 1
+    submit()
+    assert session.last_run_id == recovering
+
+
+@pytest.mark.parametrize(
+    ("action", "payload"),
+    [
+        (
+            "clarify",
+            {"request_id": "request1", "execution_generation": 4, "answer": ""},
+        ),
+        (
+            "clarify",
+            {
+                "request_id": "request1",
+                "execution_generation": 4,
+                "answer": '["岩性图","断层线"]',
+            },
+        ),
+        (
+            "approval",
+            {"request_id": "request1", "execution_generation": 4, "choice": "once"},
+        ),
+        (
+            "approval",
+            {"request_id": "request1", "execution_generation": 4, "choice": "deny"},
+        ),
+        ("stop", {}),
+        ("resolve-unknown", {"admission_id": "admission1", "execution_generation": 4}),
+    ],
+)
+def test_run_controls_forward_native_identity_and_payload(
+    setup_agent,  # noqa: F811
+    monkeypatch,
+    settings,
+    action,
+    payload,
+):
+    env = setup_agent
+    settings.HERMES_WEB_ENABLED = True
+    monkeypatch.setenv("STISP_HERMES_GATEWAY_KEY", "gateway-test")
+    with project_scope(env["scope"]):
+        session = HermesSession.objects.create(owner=env["user"], mode="agent")
+    path = f"/v1/runs/{RUN}"
+
+    def upstream(method, address, **kwargs):
+        if method == "GET":
+            assert address == path
+            return {"session_id": gateway.platform_session_id(session.pk)}
+        assert (method, address, kwargs["payload"]) == (
+            "POST",
+            f"{path}/{action}",
+            payload,
+        )
+        return {"status": "resolved"}
+
+    monkeypatch.setattr(gateway, "request", upstream)
+    response = env["client"].post(
+        BASE + f"{path}/{action}",
+        payload,
+        content_type="application/json",
+        **env["header"],
+    )
+    assert response.status_code == 200, response.content
+    assert response.json()["status"] == "resolved"
+
+
 def test_tool_bridge_checks_service_key_and_rejects_chat_scope(
     setup_agent,  # noqa: F811
     monkeypatch,

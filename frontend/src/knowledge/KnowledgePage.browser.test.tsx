@@ -15,6 +15,7 @@ import type { KnowledgeEntry } from "../api/generated/types.gen";
 const scope = vi.hoisted(() => ({ current: "2" }));
 const api = vi.hoisted(() => ({
   entries: vi.fn(),
+  entry: vi.fn(),
   save: vi.fn(),
   check: vi.fn(),
 }));
@@ -75,10 +76,10 @@ const privateEntry: KnowledgeEntry = {
   ruleConfig: { field: "ndvi", minimum: -1, maximum: 1 },
 };
 const projectMineralEntry = { ...publicEntry, projectTagId: 2 };
-function show() {
+function show(path = "/resources/knowledge-base") {
   return render(
     <AntApp>
-      <MemoryRouter>
+      <MemoryRouter initialEntries={[path]}>
         <KnowledgePage />
       </MemoryRouter>
     </AntApp>,
@@ -98,6 +99,18 @@ afterEach(cleanup);
 afterEach(() => vi.restoreAllMocks());
 
 describe("knowledge network and records", () => {
+  it("opens a cited entry directly in the knowledge drawer", async () => {
+    api.entry.mockResolvedValue(privateEntry);
+    show("/resources/knowledge-base?entryId=2&projectTagId=2");
+    const panel = await screen.findByRole("dialog");
+    expect(within(panel).getByText("知识依据")).toBeVisible();
+    expect(
+      within(panel).getByRole("heading", { name: privateEntry.title }),
+    ).toBeVisible();
+    expect(api.entry).toHaveBeenCalledWith(2, {
+      signal: expect.any(AbortSignal),
+    });
+  });
   it("filters records by pointer and keyboard and resets the network", async () => {
     const { container } = show();
     const node = await screen.findByRole("button", { name: "筛选节点：石英" });

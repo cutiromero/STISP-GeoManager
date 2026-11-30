@@ -11,13 +11,23 @@ import { Button, Drawer, Progress, Tabs } from "antd";
 import { useId, useState } from "react";
 import type { HermesMessage } from "../api/generated";
 import { useComputeText } from "../compute/ui";
-import { object, toolPayload } from "./hermesConversation";
+import {
+  messageText,
+  object,
+  toolPayload,
+  transcript,
+} from "./hermesConversation";
 
 type Status = "pending" | "in_progress" | "completed" | "cancelled";
 type Task = { id: string; title: string; status: Status; parent?: string };
 export type TodoPlan = { revision: number; tasks: Task[] };
 type Step = { id: string; title: string; direction: string; after: string[] };
 export type ResearchPath = { name: string; versionId: number; steps: Step[] };
+export type TaskRunOutcome =
+  | "completed"
+  | "failed"
+  | "cancelled"
+  | "interrupted";
 
 const statusIcons = {
   pending: ClockCircleOutlined,
@@ -26,7 +36,7 @@ const statusIcons = {
   cancelled: CloseOutlined,
 };
 
-export function todoPlan(value: unknown): TodoPlan | undefined {
+function todoPlan(value: unknown): TodoPlan | undefined {
   const content = toolPayload(value);
   if (!Array.isArray(content.todos) || typeof content.revision !== "number")
     return;
@@ -53,7 +63,7 @@ export function todoPlan(value: unknown): TodoPlan | undefined {
   return { revision: content.revision, tasks };
 }
 
-export function researchPath(value: unknown): ResearchPath | undefined {
+function researchPath(value: unknown): ResearchPath | undefined {
   const { versionId, name, suggestedSteps } = toolPayload(value);
   if (
     typeof versionId !== "number" ||
@@ -78,20 +88,34 @@ export function researchPath(value: unknown): ResearchPath | undefined {
   return { name, versionId, steps };
 }
 
-export function latestTaskProgress(messages: HermesMessage[]) {
+export function isTodoTool(name: unknown) {
+  return name === "todo_list" || name === "todo";
+}
+
+export function requestedWorkflowVersion(input: unknown) {
+  const match = messageText(input)?.match(
+    /^(?:科研业务流：[^\r\n]+（版本编号 (\d+)）|Research workflow: [^\r\n]+ \(version ID (\d+)\))\r?\n\r?\n/,
+  );
+  return match ? Number(match[1] ?? match[2]) : undefined;
+}
+
+export function latestTaskProgress(
+  messages: HermesMessage[],
+  workflowVersion?: number,
+) {
   let plan: TodoPlan | undefined;
   let path: ResearchPath | undefined;
-  for (
-    let index = messages.length - 1;
-    index >= 0 && (!plan || !path);
-    index--
-  ) {
-    const message = messages[index];
-    if (message?.role !== "tool") continue;
-    if (!plan && message.tool_name === "todo_list")
-      plan = todoPlan(message.content);
-    if (!path && message.tool_name === "get_research_workflow")
-      path = researchPath(message.content);
+  for (const { tool } of transcript(messages)) {
+    if (!tool) continue;
+    if (isTodoTool(tool.name) && (!tool.args || Array.isArray(tool.args.todos)))
+      plan = todoPlan(tool.content) ?? plan;
+    if (
+      workflowVersion !== undefined &&
+      tool.name === "get_research_workflow"
+    ) {
+      const candidate = researchPath(tool.content);
+      if (candidate?.versionId === workflowVersion) path = candidate;
+    }
   }
   return { plan, path };
 }
@@ -108,34 +132,25 @@ type ProgressNode = {
 export default function HermesTaskProgress({
   plan,
   path,
-  draftTitle,
+  outcome,
 }: {
-  plan?: TodoPlan;
+  plan: TodoPlan;
   path?: ResearchPath;
-  draftTitle?: string;
+  outcome?: TaskRunOutcome;
 }) {
   const ui = useComputeText();
   const tabId = useId();
   const [view, setView] = useState<string>();
   const [expanded, setExpanded] = useState(false);
   const [selection, setSelection] = useState<{ group: string; id: string }>();
-  const tasks = plan?.tasks ?? [];
-  const flowTitle = path?.name ?? draftTitle;
+  const tasks = plan.tasks;
   const choices = [
-    ...(tasks.length
-      ? [{ key: "tasks", label: ui("任务清单", "Task list") }]
-      : []),
-    ...(flowTitle
-      ? [{ key: "workflow", label: ui("业务流", "Workflow") }]
-      : []),
+    { key: "tasks", label: ui("任务清单", "Task list") },
+    ...(path ? [{ key: "workflow", label: ui("业务流", "Workflow") }] : []),
   ];
-  const active =
-    choices.find(({ key }) => key === view)?.key ?? choices[0]?.key;
-  if (!active) return null;
+  const active = choices.find(({ key }) => key === view)?.key ?? "tasks";
   const showTasks = active === "tasks";
-  const group = showTasks
-    ? active
-    : `workflow:${path?.versionId ?? draftTitle}`;
+  const group = showTasks ? active : `workflow:${path?.versionId}`;
   const nodes: ProgressNode[] = showTasks
     ? tasks
     : (path?.steps ?? []).map((step) => ({
@@ -157,12 +172,18 @@ export default function HermesTaskProgress({
     cancelled: ui("已取消", "Cancelled"),
   };
   const title = ui("任务进度", "Task progress");
+  const outcomes = {
+    completed: ui("本轮已结束", "Run finished"),
+    failed: ui("本轮运行失败", "Run failed"),
+    cancelled: ui("本轮已取消", "Run cancelled"),
+    interrupted: ui("本轮已中断", "Run interrupted"),
+  };
   const tabItems = choices.map((choice) => ({
     ...choice,
     children:
       choice.key === active ? (
         <div className="hermes-progress-content">
-          {!showTasks && <h3>{flowTitle}</h3>}
+          {!showTasks && <h3>{path?.name}</h3>}
           {showTasks && (
             <div className="hermes-progress-count">
               <div>
@@ -213,6 +234,11 @@ export default function HermesTaskProgress({
           onClick={() => setExpanded(true)}
         />
       </header>
+      {outcome && (
+        <p className="hermes-progress-empty" role="status">
+          {outcomes[outcome]}
+        </p>
+      )}
       <div className="hermes-progress-inline">
         <Tabs
           id={`${tabId}-inline`}

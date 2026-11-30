@@ -1,5 +1,18 @@
 # API Change Requests
 
+## API-20261130-002 - Hermes 工具回执与运行续接
+
+- Status: BackendReady
+- Owner: codex/xintao。
+- Endpoints: GET /api/agent/hermes/v1/capabilities；GET /api/agent/hermes/api/sessions/{sessionId}/messages；GET /api/agent/hermes/v1/runs/{runId}/events；POST /api/agent/hermes/v1/runs；POST /api/agent/hermes/v1/runs/{runId}/resolve-unknown。
+- Change type: 原生字段与状态传递。
+- OpenAPI change: 会话模式、历史调用编号和原生运行确认纳入契约。
+- Mock examples: 浏览器回归使用原生转发调用、内容分块和带项目的成果地址。
+- Frontend reason: 实时和历史会话共用工具结果解析，可打开证据及成果。
+- Backend implementation notes: 展示事件采用实际工具名和调用编号。幂等重试恢复对应运行记录。上轮状态待确认时，用户可按原生运行标识确认结束。项目和对象访问权限按请求核验。
+- Verification: 控制请求、运行重试、证据、成果与会话历史。
+- Result: 新版智能体稳定显示会话进展及可访问来源。
+
 ## API-20261130-001 - RGI 7.0 全球冰川编目展板
 
 - Status: BackendReady
@@ -1055,6 +1068,7 @@ Status: BackendReady。本任务依次完成契约、后端、前端三个职责
 
 | ID | Status | Endpoint | Change Type | OpenAPI | Mock | Backend | Tests | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| API-20261130-002 | BackendReady | Hermes 会话及运行 | 进展同步 | 会话模式及调用编号 | 转发调用与历史回放 | 原生调用及幂等恢复 | 运行与结果回归 | 新版智能体 |
 | API-20261129-001 | BackendReady | 工程创建与覆盖 | 快照资源引用 | 创建 403、图层组字段语义 | 复用原有快照对象 | 统一快照规范化与依赖校验 | 工程、分享、专题图、Agent 回归 | 支持旧快照 |
 | API-20261130-001 | BackendReady | 冰川监测编目 | 分区总览与视窗读取 | 编目与轮廓 | 真实 RGI 数据验收 | 按项目与资源鉴权 | 分区、筛选、跨日界线 | 大屏全球编目 |
 | API-20261125-001 | BackendReady | 新版智能体对话进展与推理档位 |

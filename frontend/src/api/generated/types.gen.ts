@@ -5,6 +5,7 @@ export type ClientOptions = {
 };
 
 export type HermesCapabilities = {
+    session_modes?: Array<'agent' | 'chat'>;
     /**
      * 当前平台策略允许在会话开启联网。
      */
@@ -76,6 +77,10 @@ export type HermesMessage = {
     role: string;
     content: unknown;
     tool_name?: string;
+    /**
+     * 对应助手消息 tool_calls 中的原生调用编号。
+     */
+    tool_call_id?: string | null;
     display_kind?: string;
     timestamp?: number;
     finish_reason?: string | null;
@@ -106,6 +111,8 @@ export type HermesRunStatus = {
     run_id: string;
     status: string;
     session_id: string;
+    admission_id?: string;
+    execution_generation?: number;
     output?: string;
     error?: string;
     created_at?: number;
@@ -25841,6 +25848,106 @@ export type StopHermesRunResponses = {
 };
 
 export type StopHermesRunResponse = StopHermesRunResponses[keyof StopHermesRunResponses];
+
+export type ResolveUnknownHermesRunData = {
+    body: {
+        admission_id: string;
+        execution_generation: number;
+    };
+    headers: {
+        /**
+         * X-Project-Id
+         */
+        'X-Project-Id': number;
+    };
+    path: {
+        /**
+         * runId
+         */
+        runId: string;
+    };
+    query?: never;
+    url: '/api/agent/hermes/v1/runs/{runId}/resolve-unknown';
+};
+
+export type ResolveUnknownHermesRunErrors = {
+    /**
+     * 平台或 Hermes 网关返回的错误
+     */
+    400: {
+        detail?: string;
+        error?: {
+            [key: string]: unknown;
+        };
+    };
+    /**
+     * 平台或 Hermes 网关返回的错误
+     */
+    401: {
+        detail?: string;
+        error?: {
+            [key: string]: unknown;
+        };
+    };
+    /**
+     * 平台或 Hermes 网关返回的错误
+     */
+    403: {
+        detail?: string;
+        error?: {
+            [key: string]: unknown;
+        };
+    };
+    /**
+     * 平台或 Hermes 网关返回的错误
+     */
+    404: {
+        detail?: string;
+        error?: {
+            [key: string]: unknown;
+        };
+    };
+    /**
+     * 平台或 Hermes 网关返回的错误
+     */
+    409: {
+        detail?: string;
+        error?: {
+            [key: string]: unknown;
+        };
+    };
+    /**
+     * 平台或 Hermes 网关返回的错误
+     */
+    429: {
+        detail?: string;
+        error?: {
+            [key: string]: unknown;
+        };
+    };
+    /**
+     * 平台或 Hermes 网关返回的错误
+     */
+    503: {
+        detail?: string;
+        error?: {
+            [key: string]: unknown;
+        };
+    };
+};
+
+export type ResolveUnknownHermesRunError = ResolveUnknownHermesRunErrors[keyof ResolveUnknownHermesRunErrors];
+
+export type ResolveUnknownHermesRunResponses = {
+    /**
+     * Hermes 已处理运行确认
+     */
+    200: {
+        [key: string]: unknown;
+    };
+};
+
+export type ResolveUnknownHermesRunResponse = ResolveUnknownHermesRunResponses[keyof ResolveUnknownHermesRunResponses];
 
 export type ClarifyHermesRunData = {
     body: {

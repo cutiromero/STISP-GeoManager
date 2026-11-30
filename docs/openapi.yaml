@@ -8055,6 +8055,53 @@ paths:
           $ref: '#/components/responses/HermesError'
         '503':
           $ref: '#/components/responses/HermesError'
+  /api/agent/hermes/v1/runs/{runId}/resolve-unknown:
+    parameters:
+    - $ref: '#/components/parameters/HermesProject'
+    - $ref: '#/components/parameters/HermesRunId'
+    post:
+      tags:
+      - 智能体
+      operationId: resolveUnknownHermesRun
+      summary: 确认结束状态待定的 Hermes 运行
+      security:
+      - sessionAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - admission_id
+              - execution_generation
+              properties:
+                admission_id:
+                  type: string
+                execution_generation:
+                  type: integer
+      responses:
+        '200':
+          description: Hermes 已处理运行确认
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '400':
+          $ref: '#/components/responses/HermesError'
+        '401':
+          $ref: '#/components/responses/HermesError'
+        '403':
+          $ref: '#/components/responses/HermesError'
+        '404':
+          $ref: '#/components/responses/HermesError'
+        '409':
+          $ref: '#/components/responses/HermesError'
+        '429':
+          $ref: '#/components/responses/HermesError'
+        '503':
+          $ref: '#/components/responses/HermesError'
   /api/agent/hermes/v1/runs/{runId}/clarify:
     parameters:
     - $ref: '#/components/parameters/HermesProject'
@@ -11046,6 +11093,11 @@ components:
       type: object
       additionalProperties: true
       properties:
+        session_modes:
+          type: array
+          items:
+            type: string
+            enum: [agent, chat]
         public_web_enabled:
           type: boolean
           description: 当前平台策略允许在会话开启联网。
@@ -11190,6 +11242,9 @@ components:
         content: {}
         tool_name:
           type: string
+        tool_call_id:
+          type: [string, 'null']
+          description: 对应助手消息 tool_calls 中的原生调用编号。
         display_kind:
           type: string
         timestamp:
@@ -11254,6 +11309,10 @@ components:
           type: string
         session_id:
           type: string
+        admission_id:
+          type: string
+        execution_generation:
+          type: integer
         output:
           type: string
         error:

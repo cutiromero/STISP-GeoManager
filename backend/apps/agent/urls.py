@@ -17,7 +17,7 @@ urlpatterns = [
         r"^hermes/v1/runs/(?P<run_id>run_[0-9a-f]{32})/events$", hermes_views.events
     ),
     re_path(
-        r"^hermes/v1/runs/(?P<run_id>run_[0-9a-f]{32})/(?P<action>stop|clarify|approval)$",
+        r"^hermes/v1/runs/(?P<run_id>run_[0-9a-f]{32})/(?P<action>stop|clarify|approval|resolve-unknown)$",
         hermes_views.run_control,
     ),
     path("capabilities/", capabilities),

@@ -1,10 +1,15 @@
 import { Fragment, memo, type ReactNode } from "react";
 import SafeMath from "./SafeMath";
+import { publicLink } from "./hermesLinks";
 
 type CitationRenderer = (ids: number[], label: string) => ReactNode;
 type WikiLinkRenderer = (target: string, label: string) => ReactNode;
+type InternalLinkResolver = (target: string) => string | undefined;
 const httpLinks =
-  /(?<!!)\[(?<label>[^\]\n]+)\]\((?<target>https?:\/\/[^()\s<>]+)\)|(?<bare>https?:\/\/[^\s<>()[\]]+)/
+  /(?<!!)\[(?<label>[^\]\n]+)\]\((?<target>(?:https?:\/\/|\/(?!\/))[^()\s<>]+)\)|(?<bare>https?:\/\/[^\s<>()[\]，。；：！？、】）]+)/
+    .source;
+const localLinks =
+  /(?<![\w/:])(?<local>\/(?:api\/compute\/outputs\/\d+\/(?:file|preview)\/|(?:map|compute|business-flows|resources\/(?:catalog|knowledge-base))(?=\?|#))[^\s<>()[\]，。；：！？、】）]*)/
     .source;
 
 function textContent(text: string): string {
@@ -26,6 +31,7 @@ function inline(
   math = false,
   links = false,
   renderCitation?: CitationRenderer,
+  resolveInternalLink?: InternalLinkResolver,
 ): ReactNode[] {
   const output: ReactNode[] = [];
   let cursor = 0;
@@ -34,20 +40,25 @@ function inline(
     : /\\[\\`*_[\]()|$]|\[\[([^\]\n|]+)(?:\|([^\]\n]+))?\]\]|\*\*((?:\\.|[^*\\])+)\*\*|`([^`]+)`/g;
   const alternatives = [pattern.source];
   if (links) alternatives.push(httpLinks);
+  if (resolveInternalLink) alternatives.push(localLinks);
   if (renderCitation)
     alternatives.push(
-      /\[\s*证据\s*(?<references>\d+(?:\s*[,，、;；]\s*\d+)*)\s*\]/.source,
+      /[[【]\s*证据\s*(?<references>\d+(?:\s*[,，、;；]\s*\d+)*)\s*[\]】]/
+        .source,
     );
   const tokens = new RegExp(alternatives.join("|"), "g");
   for (const match of text.matchAll(tokens)) {
     output.push(textContent(text.slice(cursor, match.index)));
-    const link = match.groups?.target || match.groups?.bare;
+    const link =
+      match.groups?.target || match.groups?.bare || match.groups?.local;
+    const codeLink = match[4] && resolveInternalLink?.(match[4]);
     output.push(
       link ? (
-        <PublicLink
+        <TextLink
           key={`l${match.index}`}
           value={link}
           label={match.groups?.label}
+          resolveInternalLink={resolveInternalLink}
         />
       ) : match.groups?.references && renderCitation ? (
         <Fragment key={`r${match.index}`}>
@@ -64,10 +75,25 @@ function inline(
         </Fragment>
       ) : match[3] ? (
         <strong key={`s${match.index}`}>
-          {inline(match[3], wikiLink, math, links, renderCitation)}
+          {inline(
+            match[3],
+            wikiLink,
+            math,
+            links,
+            renderCitation,
+            resolveInternalLink,
+          )}
         </strong>
       ) : match[4] ? (
-        <code key={`c${match.index}`}>{match[4]}</code>
+        <code key={`c${match.index}`}>
+          {codeLink ? (
+            <a href={codeLink} target="_blank" rel="noopener noreferrer">
+              {match[4]}
+            </a>
+          ) : (
+            match[4]
+          )}
+        </code>
       ) : (
         <SafeMath key={`m${match.index}`} expression={match[5] ?? ""} />
       ),
@@ -78,24 +104,24 @@ function inline(
   return output;
 }
 
-function PublicLink({ value, label }: { value: string; label?: string }) {
+function TextLink({
+  value,
+  label,
+  resolveInternalLink,
+}: {
+  value: string;
+  label?: string;
+  resolveInternalLink?: InternalLinkResolver;
+}) {
   const target = label ? value : value.replace(/[.,;:!?，。；：！？]+$/, "");
   const suffix = value.slice(target.length);
-  let url: URL;
-  try {
-    url = new URL(target);
-  } catch {
-    return label ? `[${label}](${value})` : value;
-  }
-  if (
-    !["http:", "https:"].includes(url.protocol) ||
-    url.username ||
-    url.password
-  )
-    return label ? `[${label}](${value})` : value;
+  const url = target.startsWith("/")
+    ? resolveInternalLink?.(target)
+    : publicLink(target);
+  if (!url) return label ? `[${label}](${value})` : value;
   return (
     <>
-      <a href={url.href} target="_blank" rel="noopener noreferrer">
+      <a href={url} target="_blank" rel="noopener noreferrer">
         {textContent(label ?? target)}
       </a>
       {suffix}
@@ -109,12 +135,14 @@ function SafeMarkdown({
   math = false,
   links = false,
   renderCitation,
+  resolveInternalLink,
 }: {
   text: string;
   wikiLink?: WikiLinkRenderer;
   math?: boolean;
   links?: boolean;
   renderCitation?: CitationRenderer;
+  resolveInternalLink?: InternalLinkResolver;
 }) {
   const lines = text.split("\n");
   const result: ReactNode[] = [];
@@ -189,11 +217,25 @@ function SafeMarkdown({
           cellOffset += cell.length + 1;
           return tag === "th" ? (
             <th key={cellKey}>
-              {inline(cell, wikiLink, math, links, renderCitation)}
+              {inline(
+                cell,
+                wikiLink,
+                math,
+                links,
+                renderCitation,
+                resolveInternalLink,
+              )}
             </th>
           ) : (
             <td key={cellKey}>
-              {inline(cell, wikiLink, math, links, renderCitation)}
+              {inline(
+                cell,
+                wikiLink,
+                math,
+                links,
+                renderCitation,
+                resolveInternalLink,
+              )}
             </td>
           );
         });
@@ -229,6 +271,7 @@ function SafeMarkdown({
                 math,
                 links,
                 renderCitation,
+                resolveInternalLink,
               )}
             </li>
           ))}
@@ -237,12 +280,28 @@ function SafeMarkdown({
     } else if (/^#{1,4} /.test(line)) {
       result.push(
         <h3 key={key}>
-          {inline(line.replace(/^#+ /, ""), wikiLink, math, links)}
+          {inline(
+            line.replace(/^#+ /, ""),
+            wikiLink,
+            math,
+            links,
+            renderCitation,
+            resolveInternalLink,
+          )}
         </h3>,
       );
     } else if (line.trim()) {
       result.push(
-        <p key={key}>{inline(line, wikiLink, math, links, renderCitation)}</p>,
+        <p key={key}>
+          {inline(
+            line,
+            wikiLink,
+            math,
+            links,
+            renderCitation,
+            resolveInternalLink,
+          )}
+        </p>,
       );
     }
   }

@@ -54,8 +54,8 @@ export const knowledgeApi = {
           .map(([key, value]) => [key, String(value)]),
       )}`,
     ),
-  entry: (id: number) =>
-    requestJson<KnowledgeEntry>(`/api/knowledge/entries/${id}/`),
+  entry: (id: number, options: { signal?: AbortSignal } = {}) =>
+    requestJson<KnowledgeEntry>(`/api/knowledge/entries/${id}/`, options),
   save: (id: number | null, body: KnowledgeEntryInput) =>
     requestJson<KnowledgeEntry>(
       id === null ? "/api/knowledge/entries/" : `/api/knowledge/entries/${id}/`,

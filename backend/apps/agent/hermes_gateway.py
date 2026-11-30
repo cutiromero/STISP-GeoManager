@@ -108,7 +108,7 @@ def decode(response):
             },
         )
     if not 200 <= response.status < 300:
-        if response.status in {400, 404, 409, 429}:
+        if response.status in {400, 403, 404, 409, 429}:
             raise GatewayError(response.status, payload)
         raise GatewayError(
             503,

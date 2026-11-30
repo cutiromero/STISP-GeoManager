@@ -13,11 +13,13 @@ import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { HermesMessage } from "../api/generated";
 import { useComputeText } from "../compute/ui";
+import { hermesInternalLink, publicLink } from "./hermesLinks";
 import { platformPageUrl } from "./platformPageLinks";
 import SafeMarkdown from "./SafeMarkdown";
 import {
   object,
   toolPayload,
+  transcript,
   type Activity,
   type ToolActivity,
 } from "./hermesConversation";
@@ -202,20 +204,6 @@ type Citation = {
 };
 export type Citations = Map<number, Citation[]>;
 
-function publicUrl(value: unknown) {
-  if (typeof value !== "string") return undefined;
-  try {
-    const url = new URL(value);
-    return ["http:", "https:"].includes(url.protocol) &&
-      !url.username &&
-      !url.password
-      ? url.href
-      : undefined;
-  } catch {
-    return undefined;
-  }
-}
-
 const knowledgeTools = new Set([
   "search_knowledge",
   "read_knowledge_document",
@@ -223,13 +211,14 @@ const knowledgeTools = new Set([
 ]);
 export function readCitations(
   messages: HermesMessage[],
+  project: string,
   prior: Citations = new Map(),
 ): Citations {
   const references = new Map(prior);
-  for (const message of messages) {
-    if (message.role !== "tool" || !knowledgeTools.has(message.tool_name ?? ""))
-      continue;
-    const payload = toolPayload(message.content);
+  for (const { tool } of transcript(messages)) {
+    if (!tool || !knowledgeTools.has(tool.name ?? "")) continue;
+    const payload = toolPayload(tool.content);
+    if (payload.error) continue;
     for (const collection of [
       payload.items,
       payload.documents,
@@ -259,18 +248,36 @@ export function readCitations(
         const urls = Array.isArray(item.sources)
           ? item.sources.map((source) => object(source))
           : [];
+        const entryId = item.entryId ?? item.id;
+        const entryLink =
+          !item.documentId &&
+          typeof entryId === "number" &&
+          Number.isSafeInteger(entryId) &&
+          entryId > 0
+            ? hermesInternalLink(
+                `/resources/knowledge-base?entryId=${entryId}`,
+                project,
+              )
+            : undefined;
         const sources = urls.length
           ? urls.map((source) => ({
               title:
                 typeof source.title === "string" && source.title
                   ? source.title
                   : title,
-              url: publicUrl(source.url),
+              url: publicLink(source.url) ?? entryLink,
               locator:
                 typeof source.locator === "string" ? source.locator : locator,
               excerpt,
             }))
-          : [{ title, url: publicUrl(item.sourceUrl), locator, excerpt }];
+          : [
+              {
+                title,
+                url: publicLink(item.sourceUrl) ?? entryLink,
+                locator,
+                excerpt,
+              },
+            ];
         const existing = references.get(item.evidenceId) ?? [];
         const merged = new Map(
           [...existing, ...sources].map((source) => [
@@ -288,64 +295,101 @@ export function readCitations(
 export function HermesAnswer({
   text,
   citations,
+  project,
 }: {
   text: string;
   citations: Citations;
+  project: string;
 }) {
   const ui = useComputeText();
+  function citation(ids: number[], label: string): ReactNode {
+    const sources = ids.flatMap((id) => citations.get(id) ?? []);
+    if (!sources.length) return label;
+    if (!ids.every((id) => citations.has(id))) {
+      return [...new Set(ids)].map((id) => (
+        <span key={id}>{citation([id], `[证据 ${id}]`)} </span>
+      ));
+    }
+    const unique = [
+      ...new Map(
+        sources.map((source) => [JSON.stringify(source), source]),
+      ).values(),
+    ];
+    const href = unique.find((source) => source.url)?.url;
+    const accessibility = `${label} · ${ui("查看来源", "View sources")}`;
+    return (
+      <Popover
+        trigger="click"
+        placement="topLeft"
+        content={
+          <div className="hermes-citations">
+            {unique.map((source) => (
+              <section key={JSON.stringify(source)}>
+                {source.url ? (
+                  <a
+                    href={source.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    {source.title}
+                  </a>
+                ) : (
+                  <strong>{source.title}</strong>
+                )}
+                {source.locator && <small>{source.locator}</small>}
+                {source.excerpt && <p>{source.excerpt}</p>}
+              </section>
+            ))}
+          </div>
+        }
+      >
+        {href ? (
+          <a
+            href={href}
+            onClick={(event) => {
+              if (!event.ctrlKey && !event.metaKey) event.preventDefault();
+            }}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={accessibility}
+            className="hermes-citation"
+          >
+            {label}
+          </a>
+        ) : (
+          <button
+            type="button"
+            aria-label={accessibility}
+            className="hermes-citation"
+          >
+            {label}
+          </button>
+        )}
+      </Popover>
+    );
+  }
   return (
     <SafeMarkdown
       text={text}
       links
       math
-      renderCitation={(ids, label) => {
-        const sources = ids.flatMap((id) => citations.get(id) ?? []);
-        if (!ids.every((id) => citations.has(id))) return label;
-        const unique = [
-          ...new Map(
-            sources.map((source) => [JSON.stringify(source), source]),
-          ).values(),
-        ];
-        return (
-          <Popover
-            trigger="click"
-            placement="topLeft"
-            content={
-              <div className="hermes-citations">
-                {unique.map((source) => (
-                  <section key={JSON.stringify(source)}>
-                    {source.url ? (
-                      <a
-                        href={source.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        {source.title}
-                      </a>
-                    ) : (
-                      <strong>{source.title}</strong>
-                    )}
-                    {source.locator && <small>{source.locator}</small>}
-                    {source.excerpt && <p>{source.excerpt}</p>}
-                  </section>
-                ))}
-              </div>
-            }
-          >
-            <a
-              href={unique.find((source) => source.url)?.url ?? "#"}
-              onClick={(event) => event.preventDefault()}
-              aria-label={`${label} · ${ui("查看来源", "View sources")}`}
-              className="hermes-citation"
-            >
-              {label}
-            </a>
-          </Popover>
-        );
-      }}
+      resolveInternalLink={(target) => hermesInternalLink(target, project)}
+      renderCitation={citation}
     />
   );
 }
+
+const computeTools = new Set([
+  "submit_research_compute",
+  "get_research_compute",
+  "read_research_output",
+]);
+const linkTools = new Set([
+  ...computeTools,
+  "get_platform_link",
+  "web_search",
+  "web_extract",
+]);
 
 export function HermesResultLinks({
   messages,
@@ -357,17 +401,57 @@ export function HermesResultLinks({
   const ui = useComputeText();
   const links = new Map<string, string>();
   const pages = new Map<string, string>();
+  const files = new Map<string, string>();
+  const web = new Map<string, string>();
   const projectId = Number(project);
-  for (const message of messages) {
-    if (message.role !== "tool") continue;
-    const content = toolPayload(message.content);
-    if (message.tool_name === "get_platform_link") {
+  for (const { tool } of transcript(messages)) {
+    if (!tool?.name || !linkTools.has(tool.name)) continue;
+    const content = toolPayload(tool.content);
+    if (content.error) continue;
+    if (tool.name === "get_platform_link") {
       const { page, projectId: scope, title } = content;
       const to = scope === projectId ? platformPageUrl(page, projectId) : null;
       if (to && typeof title === "string") pages.set(to, title);
       continue;
     }
-    if (message.tool_name !== "submit_research_compute") continue;
+    if (tool.name === "web_search" || tool.name === "web_extract") {
+      if (Array.isArray(content.results)) {
+        for (const row of content.results) {
+          const { url, title } = object(row);
+          const href = publicLink(url);
+          if (href)
+            web.set(href, typeof title === "string" && title ? title : href);
+        }
+      }
+      continue;
+    }
+    if (
+      tool.name === "get_research_compute" ||
+      tool.name === "read_research_output"
+    ) {
+      const outputs = Array.isArray(content.outputs)
+        ? content.outputs
+        : [content.output];
+      for (const row of outputs) {
+        const { downloadUrl, mapUrl, label, expired } = object(row);
+        const name =
+          typeof label === "string" && label
+            ? label
+            : ui("计算成果", "Compute output");
+        for (const [target, title] of [
+          [
+            expired ? undefined : downloadUrl,
+            ui(`下载${name}`, `Download ${name}`),
+          ],
+          [mapUrl, ui(`在地图中查看${name}`, `View ${name} on map`)],
+        ] as const) {
+          const href =
+            typeof target === "string" && hermesInternalLink(target, project);
+          if (href) files.set(href, title);
+        }
+      }
+    }
+    if (!computeTools.has(tool.name)) continue;
     const identity = content.taskId;
     if (typeof identity !== "string" || !/^[0-9a-f-]{36}$/.test(identity))
       continue;
@@ -405,6 +489,32 @@ export function HermesResultLinks({
             </Button>
           ))}
         </div>
+      )}
+      {files.size > 0 && (
+        <div
+          className="hermes-result-links"
+          aria-label={ui("实际成果", "Outputs")}
+        >
+          {[...files].map(([href, label]) => (
+            <a key={href} href={href} target="_blank" rel="noopener noreferrer">
+              {label}
+            </a>
+          ))}
+        </div>
+      )}
+      {web.size > 0 && (
+        <details className="hermes-web-results">
+          <summary>{ui("网页来源", "Web sources")}</summary>
+          <ul>
+            {[...web].map(([href, label]) => (
+              <li key={href}>
+                <a href={href} target="_blank" rel="noopener noreferrer">
+                  {label}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </details>
       )}
     </>
   );

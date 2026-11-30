@@ -1,0 +1,11 @@
+{
+  "POST /api/agent/hermes/v1/runs/{runId}/resolve-unknown": {
+    "200": {
+      "run_id": "run_1234567890abcdef1234567890abcdef",
+      "admission_id": "admission_1",
+      "generation": 4,
+      "status": "terminal",
+      "outcome": "interrupted"
+    }
+  }
+}

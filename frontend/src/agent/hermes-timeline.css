@@ -92,12 +92,17 @@
 .hermes-citation {
   display: inline-block;
   padding-inline: 0.25em;
+  border: 0;
   border-radius: 0.28em;
   background: #eaf0f4;
   color: #2e5a71;
   font-size: 0.85em;
   line-height: 1.45;
   text-decoration: none;
+}
+
+button.hermes-citation {
+  cursor: pointer;
 }
 
 .hermes-citation:hover,

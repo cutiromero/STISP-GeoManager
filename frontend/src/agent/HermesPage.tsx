@@ -63,6 +63,7 @@ import AgentWorkspaceLayout, {
 import {
   emptyConversation,
   groupConversation,
+  messageText,
   object as record,
   savedConversation,
   updateConversation,
@@ -79,9 +80,11 @@ import HermesQuestion, {
   type HermesControl,
 } from "./HermesQuestion";
 import HermesTaskProgress, {
+  isTodoTool,
   latestTaskProgress,
-  todoPlan,
+  requestedWorkflowVersion,
   type ResearchPath,
+  type TaskRunOutcome,
   type TodoPlan,
 } from "./HermesTaskProgress";
 import useAgentLayout from "./useAgentLayout";
@@ -122,10 +125,11 @@ function selectedWorkflow(
 }
 
 function errorText(error: unknown) {
+  const body = error instanceof ApiError ? record(error.data) : {};
   const detail =
-    error instanceof ApiError
-      ? record(record(error.data).error).message
-      : undefined;
+    typeof body.error === "string"
+      ? body.error
+      : (record(body.error).message ?? body.detail);
   return typeof detail === "string"
     ? detail
     : error instanceof Error
@@ -161,11 +165,12 @@ export default function HermesPage() {
 }
 
 function AgentRoute({ mode }: { mode: Mode }) {
+  const ui = useComputeText();
   const [runtime, setRuntime] = useState<"checking" | "hermes" | "unavailable">(
     "checking",
   );
   const [error, setError] = useState("");
-  const [activeMode, setActiveMode] = useState(mode);
+  const [alternative, setAlternative] = useState<Mode>();
   const [publicWebAvailable, setPublicWebAvailable] = useState(false);
   const [reasoningEfforts, setReasoningEfforts] = useState<HermesEffort[]>([]);
   useEffect(() => {
@@ -177,12 +182,17 @@ function AgentRoute({ mode }: { mode: Mode }) {
         setPublicWebAvailable(caps.public_web_enabled === true);
         setReasoningEfforts(caps.reasoning_efforts ?? []);
         if (
-          mode === "agent" &&
           Array.isArray(caps.session_modes) &&
-          !caps.session_modes.includes("agent") &&
-          caps.session_modes.includes("chat")
-        )
-          setActiveMode("chat");
+          !caps.session_modes.includes(mode)
+        ) {
+          setAlternative(
+            caps.session_modes.find(
+              (value) => value === "agent" || value === "chat",
+            ),
+          );
+          setRuntime("unavailable");
+          return;
+        }
         setRuntime("hermes");
       })
       .catch((error: unknown) => {
@@ -200,13 +210,30 @@ function AgentRoute({ mode }: { mode: Mode }) {
         <Alert
           type="error"
           showIcon
-          message={error || "新版 MH-agent 暂不可用"}
+          message={
+            error ||
+            ui(
+              "当前账号的可用会话模式",
+              "Available conversation modes for this account",
+            )
+          }
+          action={
+            alternative && (
+              <Link
+                to={`/agent/${alternative === "agent" ? "workbench" : "chat"}?runtime=hermes`}
+              >
+                {alternative === "agent"
+                  ? ui("打开智能体", "Open agent")
+                  : ui("打开快速对话", "Open quick chat")}
+              </Link>
+            )
+          }
         />
       </div>
     );
   return (
     <Workspace
-      mode={activeMode}
+      mode={mode}
       publicWebAvailable={publicWebAvailable}
       reasoningEfforts={reasoningEfforts}
     />
@@ -683,6 +710,7 @@ function Thread({
   const [messages, setMessages] = useState<Message[]>([]);
   const [plan, setPlan] = useState<TodoPlan>();
   const [path, setPath] = useState<ResearchPath>();
+  const [outcome, setOutcome] = useState<TaskRunOutcome>();
   const [workflowDraft, setWorkflowDraft] = useState(workflow);
   const [materials, setMaterials] = useState<AgentWorkflowCatalogItem[]>([]);
   const [pickerOpen, setPickerOpen] = useState(false);
@@ -692,6 +720,10 @@ function Thread({
   const [startedAt, setStartedAt] = useState<number>();
   const [liveSources, setLiveSources] = useState<Message[]>([]);
   const [controls, setControls] = useState<HermesControl[]>([]);
+  const [unknownRun, setUnknownRun] =
+    useState<
+      Pick<Required<HermesRunStatus>, "admission_id" | "execution_generation">
+    >();
   const control = controls[0];
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(Boolean(runId));
@@ -758,19 +790,32 @@ function Thread({
       );
   }
 
-  function receiveTaskProgress(data: Message[]) {
-    const { plan, path } = latestTaskProgress(data);
-    receivePlan(plan);
+  function receiveTaskProgress(
+    turn: ReturnType<typeof groupConversation>[number] | undefined,
+    input?: string,
+    saved = false,
+  ) {
+    const version = requestedWorkflowVersion(turn?.user?.content ?? input);
+    const { plan, path } = latestTaskProgress(turn?.messages ?? [], version);
+    if (saved && plan) setPlan(plan);
+    else receivePlan(plan);
     if (path) setPath(path);
   }
 
-  async function history(sessionId: string, signal: AbortSignal) {
+  async function history(
+    sessionId: string,
+    signal: AbortSignal,
+    input?: string,
+  ) {
     const { data } = await requestJson<HermesMessageList>(
       `${api}/api/sessions/${sessionId}/messages`,
       { signal },
     );
     setMessages(data);
-    receiveTaskProgress(data);
+    const turn = groupConversation(data).slice(-1)[0];
+    const matches =
+      !input || !turn?.user || messageText(turn.user.content) === input;
+    receiveTaskProgress(matches ? turn : undefined, input, true);
     return data;
   }
 
@@ -797,7 +842,10 @@ function Thread({
     let refreshing = false;
     let refreshNeeded = false;
     let activeTranscriptLoaded = false;
+    let settling = false;
+    let currentInput = pendingInput;
     function refreshToolResults(id: string) {
+      if (settling) return;
       refreshNeeded = true;
       if (refreshTimer !== undefined || refreshing) return;
       refreshTimer = window.setTimeout(() => {
@@ -809,15 +857,17 @@ function Thread({
           { signal },
         )
           .then(({ data }) => {
-            if (signal.aborted) return;
+            if (signal.aborted || settling) return;
             const turn = groupConversation(data).slice(-1)[0];
             if (
               turn &&
-              (!pendingInput || turn.user?.content === pendingInput)
+              (!currentInput ||
+                !turn.user ||
+                messageText(turn.user.content) === currentInput)
             ) {
               setLiveSources(turn.messages);
+              receiveTaskProgress(turn, currentInput);
             }
-            receiveTaskProgress(data);
           })
           .catch(() => {})
           .finally(() => {
@@ -830,11 +880,17 @@ function Thread({
       setBusy(true);
       let last: unknown;
       try {
-        for (let attempt = 0; attempt < 3; attempt++) {
+        const streamAttempts = 3;
+        for (let attempt = 0; attempt <= streamAttempts; attempt++) {
           const state = await requestJson<HermesRunStatus>(url, { signal });
           if (terminalStatuses.has(state.status)) {
+            settling = true;
+            window.clearTimeout(refreshTimer);
             if (state.error) setError(state.error);
-            const saved = await history(id, signal);
+            setOutcome(state.status as TaskRunOutcome);
+            setControls([]);
+            setUnknownRun(undefined);
+            const saved = await history(id, signal, currentInput);
             const savedTurn = groupConversation(saved).slice(-1)[0];
             const persisted =
               state.output &&
@@ -849,7 +905,6 @@ function Thread({
             setPendingInput("");
             setLiveSources([]);
             setCheckingHistory(false);
-            setControls([]);
             setBusy(false);
             setRunId(null);
             return;
@@ -877,17 +932,27 @@ function Thread({
                 (message) => message.id === activeTurn.id,
               );
               setMessages(data.slice(0, index));
-              setPendingInput(
-                typeof activeTurn.user?.content === "string"
-                  ? activeTurn.user.content
-                  : "",
-              );
+              currentInput = messageText(activeTurn.user?.content) ?? "";
+              setPendingInput(currentInput);
               setLiveSources(activeTurn.messages);
+              receiveTaskProgress(activeTurn, currentInput);
             } else {
               setMessages(data);
             }
-            receiveTaskProgress(data);
             setCheckingHistory(false);
+          }
+          if (
+            state.status === "unknown" &&
+            typeof state.admission_id === "string" &&
+            typeof state.execution_generation === "number"
+          ) {
+            setUnknownRun({
+              admission_id: state.admission_id,
+              execution_generation: state.execution_generation,
+            });
+            setControls([]);
+            setCheckingHistory(false);
+            return;
           }
           setControls(
             (state.pending_controls ?? []).flatMap((value) => {
@@ -895,6 +960,7 @@ function Thread({
               return prompt ? [prompt] : [];
             }),
           );
+          if (attempt === streamAttempts) break;
           try {
             await requestEventStream(
               `${url}/events?last_seq=${cursor.current}`,
@@ -906,22 +972,25 @@ function Thread({
                   cursor.current = seq;
                 }
                 setLive((previous) => updateConversation(previous, event));
+                if (event.event === "replay.truncated") refreshToolResults(id);
                 if (event.event === "tool.completed" && !event.error) {
-                  if (event.tool === "todo_list") {
-                    const snapshot = todoPlan(event.preview);
-                    if (snapshot) receivePlan(snapshot);
-                  }
                   if (
-                    typeof event.tool === "string" &&
-                    [
-                      "todo_list",
-                      "get_research_workflow",
-                      "search_knowledge",
-                      "read_knowledge_document",
-                      "check_knowledge_constraints",
-                      "submit_research_compute",
-                      "get_platform_link",
-                    ].includes(event.tool)
+                    isTodoTool(event.tool) ||
+                    event.tool === "tool_call" ||
+                    (event.tool === "get_research_workflow" &&
+                      requestedWorkflowVersion(currentInput) !== undefined) ||
+                    (typeof event.tool === "string" &&
+                      [
+                        "search_knowledge",
+                        "read_knowledge_document",
+                        "check_knowledge_constraints",
+                        "submit_research_compute",
+                        "get_research_compute",
+                        "read_research_output",
+                        "web_search",
+                        "web_extract",
+                        "get_platform_link",
+                      ].includes(event.tool))
                   )
                     refreshToolResults(id);
                 }
@@ -960,6 +1029,8 @@ function Thread({
       } catch (failure) {
         if (signal.aborted) return;
         if (failure instanceof ApiError && failure.status === 404) {
+          settling = true;
+          window.clearTimeout(refreshTimer);
           try {
             await history(id, signal);
           } catch (historyFailure) {
@@ -968,6 +1039,9 @@ function Thread({
           if (signal.aborted) return;
           setPendingInput("");
           setLive(emptyConversation);
+          setLiveSources([]);
+          setControls([]);
+          setUnknownRun(undefined);
           setBusy(false);
           setRunId(null);
         } else {
@@ -1045,6 +1119,9 @@ function Thread({
       setPendingInput(input);
       setLive(emptyConversation);
       setLiveSources([]);
+      setPlan(undefined);
+      setPath(undefined);
+      setOutcome(undefined);
       setStartedAt(Date.now() / 1000);
       onRun(target.id, run.run_id, input);
       setRunId(run.run_id);
@@ -1061,6 +1138,20 @@ function Thread({
         method: "POST",
         body: {},
       });
+    } catch (failure) {
+      setError(errorText(failure));
+    }
+  }
+
+  async function resolveUnknownRun() {
+    if (!runId || !unknownRun) return;
+    try {
+      await requestJson(`${api}/v1/runs/${runId}/resolve-unknown`, {
+        method: "POST",
+        body: unknownRun,
+      });
+      setError("");
+      setRetry((attempt) => attempt + 1);
     } catch (failure) {
       setError(errorText(failure));
     }
@@ -1098,19 +1189,19 @@ function Thread({
     medium: ui("标准", "Standard"),
     xhigh: ui("深度", "Deep"),
   };
+  const projectId = String(project?.current ?? "");
   const { turns, citations } = useMemo(() => {
     let citations: Citations = new Map();
     const turns = groupConversation(messages).map((turn) => {
-      citations = readCitations(turn.messages, citations);
+      citations = readCitations(turn.messages, projectId, citations);
       return { ...turn, content: savedConversation(turn.messages), citations };
     });
     return { turns, citations };
-  }, [messages]);
+  }, [messages, projectId]);
   const activeCitations = useMemo(
-    () => readCitations(liveSources, citations),
-    [liveSources, citations],
+    () => readCitations(liveSources, projectId, citations),
+    [liveSources, projectId, citations],
   );
-  const projectId = String(project?.current ?? "");
   return (
     <div className="hermes-thread">
       <div className="hermes-chat">
@@ -1136,8 +1227,10 @@ function Thread({
             !workflowDraft && <Welcome mode={mode} />}
           {turns.map((turn) => (
             <Fragment key={turn.id}>
-              {typeof turn.user?.content === "string" && (
-                <div className="agent-user-message">{turn.user.content}</div>
+              {messageText(turn.user?.content) && (
+                <div className="agent-user-message">
+                  {messageText(turn.user?.content)}
+                </div>
               )}
               {(turn.content.activities.length > 0 || turn.content.answer) && (
                 <section className="agent-turn agent-assistant-message">
@@ -1152,6 +1245,7 @@ function Thread({
                     <HermesAnswer
                       text={turn.content.answer}
                       citations={turn.citations}
+                      project={projectId}
                     />
                   )}
                   <HermesResultLinks
@@ -1187,6 +1281,7 @@ function Thread({
                     <HermesAnswer
                       text={live.answer}
                       citations={activeCitations}
+                      project={projectId}
                     />
                   </div>
                 )}
@@ -1221,6 +1316,25 @@ function Thread({
               {ui("回到最新", "Jump to latest")}
             </Button>
           </div>
+        )}
+        {unknownRun && (
+          <Alert
+            className="agent-run-notice"
+            type="warning"
+            title={ui("上轮运行状态待确认", "Previous run needs confirmation")}
+            action={
+              <Popconfirm
+                title={ui("结束上轮运行？", "Close the previous run?")}
+                okText={ui("确认结束", "Close run")}
+                cancelText={ui("取消", "Cancel")}
+                onConfirm={resolveUnknownRun}
+              >
+                <Button size="small">
+                  {ui("结束上轮运行", "Close previous run")}
+                </Button>
+              </Popconfirm>
+            }
+          />
         )}
         {control && (
           <HermesQuestion
@@ -1363,7 +1477,7 @@ function Thread({
                 )}
               </span>
             )}
-            {busy && runId ? (
+            {busy && runId && !unknownRun ? (
               <Button
                 className="agent-send-button"
                 icon={<StopOutlined />}
@@ -1387,11 +1501,9 @@ function Thread({
           </div>
         </AgentComposerFrame>
       </div>
-      <HermesTaskProgress
-        plan={plan}
-        path={path}
-        draftTitle={workflow?.title}
-      />
+      {plan && plan.tasks.length > 0 && (
+        <HermesTaskProgress plan={plan} path={path} outcome={outcome} />
+      )}
     </div>
   );
 }

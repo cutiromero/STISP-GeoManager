@@ -346,7 +346,7 @@ pnpm run api:docs
 
 ### API 契约规范
 
-本机 Hermes 网页入口使用上游 Sessions、Runs 和 SSE。浏览器通过 Django 同源代理访问。模型、技能、工具和平台业务流的接入见 [Hermes 网页开发](hermes-web.md)。
+Hermes 网页入口使用上游 Sessions、Runs 和 SSE。浏览器通过 Django 同源代理访问。SSE 提供工具进展和运行状态，会话记录通过 `tool_call_id` 关联原生调用与回执，重连后可从记录读取任务清单、来源与成果。模型、技能、工具和平台业务流的接入见 [Hermes 网页开发](hermes-web.md)。
 
 逻辑推理审核的 `reviewIndex.candidateIds` 保存统一待核查疑点的冻结 ID；分页时以索引维持全选。`candidateAction: review` 表示所选对象由实际算子重新核对并保持原状，不计为数据修改。未选择对象不产生处置授权。
 

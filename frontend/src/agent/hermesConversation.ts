@@ -24,9 +24,23 @@ export function object(value: unknown): Record<string, unknown> {
     : {};
 }
 
+export function messageText(content: unknown): string | undefined {
+  if (typeof content === "string") return content;
+  if (!Array.isArray(content)) return;
+  const parts = content.flatMap((value) => {
+    const part = object(value);
+    return ["text", "input_text", "output_text"].includes(String(part.type)) &&
+      typeof part.text === "string"
+      ? [part.text]
+      : [];
+  });
+  return parts.length ? parts.join("\n") : undefined;
+}
+
 export function toolPayload(value: unknown) {
-  if (typeof value !== "string") return object(value);
-  const text = value
+  const display = messageText(value);
+  if (display === undefined) return object(value);
+  const text = display
     .trim()
     .replace(
       /^<untrusted_tool_result source="[^"]+">\s*([\s\S]*?)\s*<\/untrusted_tool_result>$/,
@@ -42,6 +56,55 @@ export function toolPayload(value: unknown) {
     );
   } catch {
     return {};
+  }
+}
+
+function toolInvocation(
+  message: HermesMessage,
+  calls: HermesMessage["tool_calls"],
+): { name?: string; args?: Record<string, unknown> } {
+  const name = message.tool_name;
+  const id = message.tool_call_id;
+  if (!id) return { name };
+  const fn = object(calls?.find((call) => call.id === id)?.function);
+  if (name && name !== "tool_call") {
+    return {
+      name,
+      args: fn.name === name ? toolPayload(fn.arguments) : undefined,
+    };
+  }
+  if (fn.name !== "tool_call") {
+    return typeof fn.name === "string"
+      ? { name: fn.name, args: toolPayload(fn.arguments) }
+      : { name };
+  }
+  const args = toolPayload(fn.arguments);
+  const entries =
+    typeof args.calls === "string" ? toolPayload(args.calls) : args.calls;
+  const entry = Array.isArray(entries)
+    ? entries.length === 1
+      ? object(entries[0])
+      : undefined
+    : entries == null
+      ? args
+      : object(entries);
+  return typeof entry?.name === "string"
+    ? { name: entry.name, args: toolPayload(entry.arguments) }
+    : { name: "tool_call" };
+}
+
+export function* transcript(messages: HermesMessage[]) {
+  let calls: HermesMessage["tool_calls"];
+  for (const message of messages) {
+    if (message.role === "assistant") calls = message.tool_calls;
+    if (message.role === "user" || message.role === "system") calls = undefined;
+    yield {
+      message,
+      tool:
+        message.role === "tool"
+          ? { ...toolInvocation(message, calls), content: message.content }
+          : undefined,
+    };
   }
 }
 
@@ -159,8 +222,7 @@ export function savedConversation(messages: HermesMessage[]): LiveConversation {
     .find(
       (message) =>
         message.role === "assistant" &&
-        typeof message.content === "string" &&
-        message.content.trim() &&
+        messageText(message.content)?.trim() &&
         !message.tool_calls?.length &&
         message.finish_reason !== "tool_calls",
     );
@@ -170,14 +232,13 @@ export function savedConversation(messages: HermesMessage[]): LiveConversation {
       ? lastAnswer
       : undefined;
   const activities: Activity[] = [];
-  for (const message of messages) {
-    if (message.role === "tool") {
-      const payload = toolPayload(message.content);
+  for (const { message, tool } of transcript(messages)) {
+    if (tool) {
       activities.push({
         id: `message-${message.id}`,
         kind: "tool",
-        name: message.tool_name ?? "",
-        status: payload.error ? "error" : "done",
+        name: tool.name ?? "",
+        status: toolPayload(tool.content).error ? "error" : "done",
       });
       continue;
     }
@@ -190,20 +251,17 @@ export function savedConversation(messages: HermesMessage[]): LiveConversation {
         kind: "reasoning",
         text: reasoning,
       });
-    if (
-      message !== final &&
-      typeof message.content === "string" &&
-      message.content.trim()
-    ) {
+    const text = messageText(message.content);
+    if (message !== final && text?.trim()) {
       activities.push({
         id: `note-${message.id}`,
         kind: "commentary",
-        text: message.content,
+        text,
       });
     }
   }
   return {
     activities,
-    answer: typeof final?.content === "string" ? final.content : "",
+    answer: messageText(final?.content) ?? "",
   };
 }

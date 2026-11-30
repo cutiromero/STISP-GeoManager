@@ -33,6 +33,7 @@ WEB_ENDPOINTS = {
     "/v1/runs/{run_id}",
     "/v1/runs/{run_id}/events",
     "/v1/runs/{run_id}/stop",
+    "/v1/runs/{run_id}/resolve-unknown",
     "/v1/runs/{run_id}/clarify",
     "/v1/runs/{run_id}/approval",
     "/api/sessions",
@@ -267,15 +268,35 @@ def runs(request):
     run_id = result.get("run_id")
     if not isinstance(run_id, str) or not gateway.RUN_ID.fullmatch(run_id):
         raise ApiProblem("Hermes 未返回有效运行编号", 502)
-    if not result.get("replayed"):
-        updates = {"last_run_id": run_id, "updated_at": timezone.now()}
-        if not session.last_run_id and session.title == "新会话":
-            updates["title"] = " ".join(prompt.split())[:60]
-        HermesSession.objects.filter(pk=session.pk).update(**updates)
+    _remember_run(session, session_id, run_id, prompt, replayed=result.get("replayed"))
     response = JsonResponse(result, status=202)
     if result.get("replayed"):
         response["Idempotency-Replayed"] = "true"
     return response
+
+
+def _remember_run(session, session_id, run_id, prompt, *, replayed):
+    query = HermesSession.objects.filter(pk=session.pk)
+    if replayed:
+        if session.last_run_id == run_id:
+            return
+        if session.last_run_id:
+            try:
+                state = gateway.request("GET", f"/v1/runs/{run_id}")
+            except gateway.GatewayError:
+                return
+            created = state.get("created_at")
+            if (
+                state.get("session_id") != session_id
+                or type(created) not in (int, float)
+                or not created > session.updated_at.timestamp()
+            ):
+                return
+        query = query.filter(last_run_id=session.last_run_id)
+    updates = {"last_run_id": run_id, "updated_at": timezone.now()}
+    if not session.last_run_id and session.title == "新会话":
+        updates["title"] = " ".join(prompt.split())[:60]
+    query.update(**updates)
 
 
 def _owned_run(user, run_id):
@@ -299,6 +320,7 @@ def run_control(request, run_id, action):
         "stop": set(),
         "clarify": identity | {"answer"},
         "approval": identity | {"choice"},
+        "resolve-unknown": {"admission_id", "execution_generation"},
     }
     value = body(request, fields[action]) if request.body else {}
     if action == "approval" and value.get("choice") not in {"once", "deny"}:

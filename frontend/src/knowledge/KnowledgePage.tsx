@@ -22,7 +22,7 @@ import {
   SearchOutlined,
 } from "@ant-design/icons";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import WorkspaceHeader from "../components/WorkspaceHeader";
 import { useProjectContext } from "../projects/ProjectContext";
 import { useAppContext } from "../contexts/AppContext";
@@ -132,6 +132,9 @@ function KnowledgeWorkspace({
 }) {
   const { message } = App.useApp();
   const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedEntry = Number(searchParams.get("entryId"));
+  const linkedProject = searchParams.get("projectTagId");
   const [data, setData] = useState<KnowledgeEntryList | null>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string>();
@@ -145,6 +148,27 @@ function KnowledgeWorkspace({
   const [detail, setDetail] = useState<KnowledgeEntry | null>(null);
   const [editing, setEditing] = useState<KnowledgeEntry | "new" | null>(null);
   const sequence = useRef(0);
+  useEffect(() => {
+    if (
+      !Number.isSafeInteger(linkedEntry) ||
+      linkedEntry <= 0 ||
+      (linkedProject !== null && linkedProject !== String(currentProject))
+    )
+      return;
+    const controller = new AbortController();
+    void knowledgeApi
+      .entry(linkedEntry, { signal: controller.signal })
+      .then((entry) => {
+        if (!controller.signal.aborted) setDetail(entry);
+      })
+      .catch((failure: unknown) => {
+        if (!controller.signal.aborted)
+          void message.error(
+            failure instanceof Error ? failure.message : "知识条目暂不可读取",
+          );
+      });
+    return () => controller.abort();
+  }, [linkedEntry, linkedProject, currentProject, message]);
   useEffect(() => {
     const generation = ++sequence.current;
     setLoading(true);
@@ -459,7 +483,14 @@ function KnowledgeWorkspace({
       </main>
       <Drawer
         open={!!detail}
-        onClose={() => setDetail(null)}
+        onClose={() => {
+          setDetail(null);
+          if (searchParams.has("entryId")) {
+            const next = new URLSearchParams(searchParams);
+            next.delete("entryId");
+            setSearchParams(next, { replace: true });
+          }
+        }}
         size={680}
         title="知识依据"
         className="knowledge-detail"

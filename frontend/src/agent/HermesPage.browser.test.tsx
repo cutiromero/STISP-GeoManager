@@ -45,7 +45,7 @@ it("uses the platform workspace and composer with native Hermes sessions and an 
     internet_enabled: true,
   };
   const output =
-    "已读取业务流目录 [证据 3] [证据 99]\n[公开来源](https://science.nasa.gov/mission/landsat-9/)";
+    "已读取业务流目录 【证据 3、99】 [证据 4]\n[公开来源](https://science.nasa.gov/mission/landsat-9/)\n[面积表](/api/compute/outputs/47/file/?projectTagId=1)\n/api/compute/outputs/48/file/?projectTagId=1，另见 /api/compute/outputs/49/file/?projectTagId=2";
   const runId = "run_test";
   let completed = false;
   const request = vi.mocked(requestJson);
@@ -124,28 +124,97 @@ it("uses the platform workspace and composer with native Hermes sessions and an 
               timestamp: 12,
               finish_reason: "tool_calls",
               reasoning_content: "核对当前项目。",
+              tool_calls: [
+                {
+                  id: "first",
+                  function: {
+                    name: "tool_call",
+                    arguments: JSON.stringify({
+                      calls: [
+                        {
+                          name: "search_knowledge",
+                          arguments: { query: "发布" },
+                        },
+                      ],
+                    }),
+                  },
+                },
+                {
+                  id: "output",
+                  function: {
+                    name: "tool_call",
+                    arguments: JSON.stringify({
+                      name: "read_research_output",
+                      arguments: { outputId: 47 },
+                    }),
+                  },
+                },
+                { id: "web", function: { name: "web_search" } },
+              ],
             },
             {
               id: 3,
               role: "tool",
-              tool_name: "search_knowledge",
+              tool_name: "tool_call",
+              tool_call_id: "first",
               timestamp: 14,
-              content: JSON.stringify({
-                items: [
-                  {
-                    evidenceId: 3,
-                    title: "研究目录",
-                    sources: [
+              content: [
+                {
+                  type: "text",
+                  text: JSON.stringify({
+                    items: [
                       {
-                        title: "公开手册",
-                        url: "https://example.org/reference",
+                        evidenceId: 3,
+                        title: "研究目录",
+                        sources: [
+                          {
+                            title: "公开手册",
+                            url: "https://example.org/reference",
+                          },
+                        ],
+                      },
+                      {
+                        id: 12,
+                        evidenceId: 4,
+                        title: "项目规则",
+                        summary: "适用范围说明",
                       },
                     ],
-                  },
+                  }),
+                },
+              ],
+            },
+            {
+              id: 4,
+              role: "tool",
+              tool_name: "tool_call",
+              tool_call_id: "output",
+              content: JSON.stringify({
+                taskId: "f8c01bb8-b122-4e13-b480-aee6f4862d98",
+                output: {
+                  id: 47,
+                  label: "冰川面积",
+                  downloadUrl: "/api/compute/outputs/47/file/?projectTagId=1",
+                },
+              }),
+            },
+            {
+              id: 5,
+              role: "tool",
+              tool_name: "web_search",
+              tool_call_id: "web",
+              content: JSON.stringify({
+                results: [
+                  { url: "https://example.org/glacier", title: "冰川网页资料" },
                 ],
               }),
             },
-            { id: 4, role: "assistant", content: output, timestamp: 20 },
+            {
+              id: 6,
+              role: "assistant",
+              content: [{ type: "text", text: output }],
+              timestamp: 20,
+            },
           ],
         };
       default:
@@ -255,6 +324,28 @@ it("uses the platform workspace and composer with native Hermes sessions and an 
   expect(
     within(transcript).queryByRole("link", { name: /证据 99/ }),
   ).not.toBeInTheDocument();
+  expect(
+    within(transcript).getByRole("link", { name: /证据 4/ }),
+  ).toHaveAttribute(
+    "href",
+    "/resources/knowledge-base?entryId=12&projectTagId=1",
+  );
+  expect(
+    within(transcript).getByRole("link", { name: "面积表" }),
+  ).toHaveAttribute("href", "/api/compute/outputs/47/file/?projectTagId=1");
+  expect(
+    within(transcript).getByRole("link", { name: /outputs\/48/ }),
+  ).toBeVisible();
+  expect(
+    within(transcript).queryByRole("link", { name: /outputs\/49/ }),
+  ).toBeNull();
+  expect(
+    within(transcript).getByRole("link", { name: "下载冰川面积" }),
+  ).toBeVisible();
+  fireEvent.click(within(transcript).getByText("网页来源"));
+  expect(
+    within(transcript).getByRole("link", { name: "冰川网页资料" }),
+  ).toHaveAttribute("href", "https://example.org/glacier");
   expect(within(transcript).getByText("查看发布流程")).toHaveClass(
     "agent-user-message",
   );
@@ -321,6 +412,29 @@ it("keeps an explicit Hermes route in Hermes when a classic conversation paramet
   expect(screen.queryByText("原有记录页面")).toBeNull();
 });
 
+it("offers the authorized mode before opening a session", async () => {
+  const request = vi.mocked(requestJson);
+  request.mockClear();
+  request.mockImplementation(async (address) => {
+    if (address.endsWith("/v1/capabilities"))
+      return { session_modes: ["chat"] };
+    if (address.endsWith("/api/sessions?mode=chat")) return { data: [] };
+    throw new Error(`Unexpected request ${address}`);
+  });
+  render(
+    <App>
+      <MemoryRouter initialEntries={["/agent/workbench?runtime=hermes"]}>
+        <HermesPage key="mode-check" />
+      </MemoryRouter>
+    </App>,
+  );
+  const chat = await screen.findByRole("link", { name: "打开快速对话" });
+  expect(chat).toHaveAttribute("href", "/agent/chat?runtime=hermes");
+  expect(
+    request.mock.calls.some(([address]) => address.includes("/api/sessions")),
+  ).toBe(false);
+});
+
 it("opens a versioned research task with the shared data picker and native task list", async () => {
   const session = { id: "stisp_research", title: "新会话", last_run_id: null };
   const taskId = "f8c01bb8-b122-4e13-b480-aee6f4862d98";
@@ -366,8 +480,12 @@ it("opens a versioned research task with the shared data picker and native task 
     {
       id: 2,
       role: "tool",
-      tool_name: "todo_list",
-      content: JSON.stringify(plan),
+      tool_name: "get_research_workflow",
+      content: JSON.stringify({
+        ...path,
+        versionId: 90,
+        name: "玛纳斯冰川解译",
+      }),
     },
     {
       id: 3,
@@ -376,6 +494,13 @@ it("opens a versioned research task with the shared data picker and native task 
       content: JSON.stringify({ taskId }),
     },
   ];
+  const finishedPlan = {
+    revision: 3,
+    todos: [
+      ...plan.todos.map((task) => ({ ...task, status: "completed" })),
+      { id: "report", content: "交付调查报告", status: "completed" },
+    ],
+  };
   const linkMessage = {
     id: 5,
     role: "tool",
@@ -388,13 +513,45 @@ it("opens a versioned research task with the shared data picker and native task 
     }),
   };
   let platformLinkReady = false;
+  let runningPlan: typeof plan | undefined;
+  let finished = false;
   let submitted = "";
   const transcript = () => [
     { id: 0, role: "user", content: submitted },
     ...savedMessages,
+    ...(runningPlan
+      ? [
+          {
+            id: 7,
+            role: "assistant",
+            tool_calls: [
+              {
+                id: "call_todo",
+                function: {
+                  name: "tool_call",
+                  arguments: JSON.stringify({
+                    calls: [
+                      {
+                        name: "todo_list",
+                        arguments: { todos: runningPlan.todos },
+                      },
+                    ],
+                  }),
+                },
+              },
+            ],
+          },
+          {
+            id: 8,
+            role: "tool",
+            tool_name: "tool_call",
+            tool_call_id: "call_todo",
+            content: JSON.stringify(finished ? finishedPlan : runningPlan),
+          },
+        ]
+      : []),
     ...(platformLinkReady ? [linkMessage] : []),
   ];
-  let finished = false;
   vi.mocked(requestJson).mockImplementation(async (address, options) => {
     if (address.endsWith("/v1/capabilities"))
       return { session_modes: ["agent"] };
@@ -434,7 +591,7 @@ it("opens a versioned research task with the shared data picker and native task 
       return {
         data: [
           ...transcript(),
-          { id: 6, role: "assistant", content: "已完成资料检查" },
+          { id: 9, role: "assistant", content: "已完成资料检查" },
         ],
       };
     }
@@ -442,6 +599,7 @@ it("opens a versioned research task with the shared data picker and native task 
   });
 
   let complete = () => {};
+  let startPlan = () => {};
   let update = () => {};
   let deliverLink = () => {};
   vi.mocked(requestEventStream).mockImplementation(async (_, onEvent) => {
@@ -452,23 +610,28 @@ it("opens a versioned research task with the shared data picker and native task 
       preview: '{"versionId":17,"suggestedSteps":[...',
       error: false,
     });
-    onEvent("message", {
-      seq: 2,
-      event: "tool.completed",
-      tool: "todo_list",
-      preview: JSON.stringify(plan),
-      error: false,
-    });
-    update = () =>
+    startPlan = () => {
+      runningPlan = plan;
+      onEvent("message", {
+        seq: 2,
+        event: "tool.completed",
+        tool: "todo_list",
+        tool_call_id: "call_todo",
+        preview: "",
+        error: false,
+      });
+    };
+    update = () => {
+      runningPlan = {
+        revision: 2,
+        todos: plan.todos.map((task) => ({ ...task, status: "completed" })),
+      };
       onEvent("message", {
         seq: 3,
         event: "tool.completed",
         tool: "todo_list",
-        preview: JSON.stringify({
-          revision: 2,
-          todos: plan.todos.map((task) => ({ ...task, status: "completed" })),
-        }),
       });
+    };
     deliverLink = () => {
       platformLinkReady = true;
       onEvent("message", {
@@ -510,13 +673,26 @@ it("opens a versioned research task with the shared data picker and native task 
   expect(await screen.findByRole("textbox", { name: "输入消息" })).toHaveValue(
     "核对调查资料",
   );
+  expect(screen.queryByRole("complementary", { name: "任务进度" })).toBeNull();
   fireEvent.click(screen.getByRole("button", { name: "选择系统数据" }));
   fireEvent.click(
     await screen.findByRole("checkbox", { name: "选择调查样点" }),
   );
   fireEvent.click(screen.getByRole("button", { name: "加入本次任务" }));
   fireEvent.click(screen.getByRole("button", { name: "发送" }));
-  const progress = screen.getByRole("complementary", { name: "任务进度" });
+  await waitFor(() =>
+    expect(requestJson).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `/api/sessions/${session.id}/messages?latest=true`,
+      ),
+      expect.anything(),
+    ),
+  );
+  expect(screen.queryByRole("complementary", { name: "任务进度" })).toBeNull();
+  act(startPlan);
+  const progress = await screen.findByRole("complementary", {
+    name: "任务进度",
+  });
   const task = await within(progress).findByRole("button", {
     name: `${longTitle} 待处理`,
   });
@@ -540,7 +716,7 @@ it("opens a versioned research task with the shared data picker and native task 
     within(inlineDetail).getByRole("button", { name: "检查样点字段" }),
   ).toBeVisible();
   act(update);
-  expect(within(progress).getByText("2 / 2")).toBeVisible();
+  expect(await within(progress).findByText("2 / 2")).toBeVisible();
   expect(within(inlineDetail).getByText("已完成")).toBeVisible();
   act(deliverLink);
   expect(
@@ -548,6 +724,7 @@ it("opens a versioned research task with the shared data picker and native task 
   ).toHaveAttribute("href", "/compute?projectTagId=1");
 
   fireEvent.click(within(progress).getByRole("tab", { name: "业务流" }));
+  expect(within(progress).queryByText("玛纳斯冰川解译")).toBeNull();
   fireEvent.click(
     await within(progress).findByRole("button", {
       name: "汇总调查资料 建议步骤",
@@ -593,6 +770,85 @@ it("opens a versioned research task with the shared data picker and native task 
   expect(
     await screen.findByRole("link", { name: /打开计算中心/ }),
   ).toHaveAttribute("href", "/compute?projectTagId=1");
+  expect(await within(progress).findByText("本轮已结束")).toBeVisible();
+  fireEvent.click(within(progress).getByRole("tab", { name: "任务清单" }));
+  expect(within(progress).getByText("3 / 3")).toBeVisible();
+  expect(
+    within(progress).getByRole("button", { name: "交付调查报告 已完成" }),
+  ).toBeVisible();
+});
+
+it("keeps workflow lookups and read-only task snapshots out of task progress", async () => {
+  const session = {
+    id: "stisp_lookup",
+    title: "业务流查询",
+    last_run_id: "run_lookup",
+  };
+  vi.mocked(requestJson).mockImplementation(async (address) => {
+    if (address.endsWith("/v1/capabilities"))
+      return { session_modes: ["agent"] };
+    if (address.endsWith("/api/sessions?mode=agent"))
+      return { data: [session] };
+    if (address.endsWith("/v1/runs/run_lookup"))
+      return { status: "completed", output: "已找到候选流程" };
+    if (address.endsWith(`/api/sessions/${session.id}/messages`)) {
+      const previousPlan = JSON.stringify({
+        revision: 8,
+        todos: [{ id: "old", content: "旧任务", status: "completed" }],
+      });
+      return {
+        data: [
+          { id: 1, role: "user", content: "试算调查表" },
+          {
+            id: 2,
+            role: "tool",
+            tool_name: "todo_list",
+            content: previousPlan,
+          },
+          { id: 3, role: "user", content: "查找冰川解译业务流" },
+          {
+            id: 4,
+            role: "tool",
+            tool_name: "get_research_workflow",
+            content: JSON.stringify({
+              versionId: 90,
+              name: "玛纳斯冰川解译",
+              suggestedSteps: [],
+            }),
+          },
+          {
+            id: 5,
+            role: "assistant",
+            tool_calls: [
+              {
+                id: "call_read",
+                function: { name: "todo_list", arguments: "{}" },
+              },
+            ],
+          },
+          {
+            id: 6,
+            role: "tool",
+            tool_name: "todo_list",
+            tool_call_id: "call_read",
+            content: previousPlan,
+          },
+          { id: 7, role: "assistant", content: "已找到候选流程" },
+        ],
+      };
+    }
+    throw new Error(`Unexpected request ${address}`);
+  });
+  render(
+    <App>
+      <MemoryRouter initialEntries={["/agent/workbench?runtime=hermes"]}>
+        <HermesPage />
+      </MemoryRouter>
+    </App>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "业务流查询" }));
+  expect(await screen.findByText("已找到候选流程")).toBeVisible();
+  expect(screen.queryByRole("complementary", { name: "任务进度" })).toBeNull();
 });
 
 it("answers queued Hermes questions from the composer with native reply payloads", async () => {
@@ -739,6 +995,98 @@ it("answers queued Hermes questions from the composer with native reply payloads
     choice: "once",
   });
   await waitFor(() => expect(approval).not.toBeInTheDocument());
+});
+
+it("reads the final run status after the last stream reconnect", async () => {
+  let statusReads = 0;
+  const stream = vi.mocked(requestEventStream);
+  stream.mockClear().mockResolvedValue(undefined);
+  vi.mocked(requestJson).mockImplementation(async (address) => {
+    if (address.endsWith("/v1/capabilities"))
+      return { session_modes: ["agent"] };
+    if (address.endsWith("/api/sessions?mode=agent"))
+      return {
+        data: [
+          {
+            id: "stisp_reconnect",
+            last_run_id: "run_reconnect",
+            title: "恢复会话",
+          },
+        ],
+      };
+    if (address.endsWith("/v1/runs/run_reconnect"))
+      return ++statusReads < 4
+        ? { status: "running" }
+        : { status: "completed", output: "调查完成" };
+    if (address.endsWith("/api/sessions/stisp_reconnect/messages"))
+      return {
+        data:
+          statusReads < 4
+            ? []
+            : [{ id: 9, role: "assistant", content: "调查完成" }],
+      };
+    throw new Error(`Unexpected request ${address}`);
+  });
+  render(
+    <App>
+      <MemoryRouter initialEntries={["/agent/workbench?runtime=hermes"]}>
+        <HermesPage />
+      </MemoryRouter>
+    </App>,
+  );
+  expect(await screen.findByText("调查完成")).toBeVisible();
+  expect(stream).toHaveBeenCalledTimes(3);
+  expect(screen.queryByRole("button", { name: "恢复连接" })).toBeNull();
+});
+
+it("confirms an unresolved Hermes run by its admission and generation", async () => {
+  const path = "/v1/runs/run_unknown";
+  const identity = { admission_id: "admission_1", execution_generation: 4 };
+  let settled = false;
+  const post = vi.fn();
+  vi.mocked(requestJson).mockImplementation(async (address, options) => {
+    if (address.endsWith("/v1/capabilities"))
+      return { session_modes: ["agent"] };
+    if (address.endsWith("/api/sessions?mode=agent"))
+      return {
+        data: [
+          {
+            id: "stisp_unknown",
+            title: "上轮会话",
+            last_run_id: "run_unknown",
+          },
+        ],
+      };
+    if (address.endsWith(path))
+      return { status: settled ? "cancelled" : "unknown", ...identity };
+    if (address.endsWith(`${path}/resolve-unknown`)) {
+      post(options);
+      settled = true;
+      return { status: "terminal" };
+    }
+    if (address.endsWith("/api/sessions/stisp_unknown/messages"))
+      return { data: [] };
+    throw new Error(`Unexpected request ${address}`);
+  });
+  render(
+    <App>
+      <MemoryRouter initialEntries={["/agent/workbench?runtime=hermes"]}>
+        <HermesPage />
+      </MemoryRouter>
+    </App>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "结束上轮运行" }));
+  expect(post).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "确认结束" }));
+  await waitFor(() =>
+    expect(post).toHaveBeenCalledWith({ method: "POST", body: identity }),
+  );
+  fireEvent.change(screen.getByRole("textbox", { name: "输入消息" }), {
+    target: { value: "继续研究" },
+  });
+  await waitFor(() =>
+    expect(screen.getByRole("button", { name: "发送" })).toBeEnabled(),
+  );
 });
 
 it("opens saved history and unlocks the composer after a previous run expires", async () => {

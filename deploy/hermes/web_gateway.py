@@ -7,6 +7,21 @@ from functools import wraps
 presentation = ContextVar("web_run_presentation", default=None)
 
 
+def display_tool(callback):
+    from tools.tool_search_validation import normalize_tool_call_entries
+
+    @wraps(callback)
+    def forward(call_id, name, args, *result):
+        if name == "tool_call":
+            entries, error = normalize_tool_call_entries(args or {})
+            if not error and len(entries) == 1:
+                name = entries[0]["name"]
+                args = entries[0]["arguments"]
+        return callback(call_id, name, args, *result)
+
+    return forward
+
+
 def enable_web_events():
     from gateway import session_api_turn
     from gateway.platforms import api_server, api_server_runs
@@ -43,6 +58,9 @@ def enable_web_events():
         if current and current[0].admission is admission:
             kwargs.setdefault("reasoning_callback", current[1])
             kwargs.setdefault("interim_assistant_callback", current[2])
+            for name in ("tool_start_callback", "tool_complete_callback"):
+                if kwargs.get(name) is not None:
+                    kwargs[name] = display_tool(kwargs[name])
         return await observe(admission, **kwargs)
 
     @wraps(create_agent)
