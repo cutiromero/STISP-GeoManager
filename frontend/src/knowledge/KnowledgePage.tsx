@@ -21,7 +21,7 @@ import {
   PlusOutlined,
   SearchOutlined,
 } from "@ant-design/icons";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import WorkspaceHeader from "../components/WorkspaceHeader";
 import { useProjectContext } from "../projects/ProjectContext";
@@ -31,13 +31,12 @@ import type {
   KnowledgeEntry,
   KnowledgeEntryList,
   KnowledgeSource,
-  KnowledgeDomain,
 } from "../api/generated/types.gen";
 import KnowledgeNetwork from "./KnowledgeNetwork";
 import KnowledgeEditor, { ruleLabels, stateLabels } from "./KnowledgeEditor";
 import KnowledgeCheck from "./KnowledgeCheck";
 import KnowledgeLibrary from "./KnowledgeLibrary";
-import { KNOWLEDGE_DOMAINS, domainLabel } from "./domains";
+import { domainLabel } from "./domains";
 import "./knowledge.css";
 
 function sourceLink(url: string) {
@@ -136,7 +135,6 @@ function KnowledgeWorkspace({
   const [data, setData] = useState<KnowledgeEntryList | null>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string>();
-  const [domain, setDomain] = useState<KnowledgeDomain>();
   const [manage, setManage] = useState(false);
   const [section, setSection] = useState("rules");
   const [page, setPage] = useState(1);
@@ -156,7 +154,6 @@ function KnowledgeWorkspace({
       .entries({
         q: query,
         category,
-        domain,
         manage,
         offset: (page - 1) * 100,
         limit: 100,
@@ -178,26 +175,22 @@ function KnowledgeWorkspace({
     return () => {
       sequence.current += 1;
     };
-  }, [query, category, domain, manage, page, reload]);
-  const items = data?.items ?? [];
+  }, [query, category, manage, page, reload]);
+  const items = useMemo(
+    () =>
+      data?.items.filter((entry) => entry.projectTagId === currentProject) ??
+      [],
+    [data, currentProject],
+  );
   const visible = node
     ? items.filter((entry) => entry.subject === node || entry.object === node)
     : items;
   const groups = [
-    ...(currentProject !== 1
-      ? [
-          {
-            id: "project",
-            label: "项目知识库",
-            entries: visible.filter(
-              (entry) => entry.projectTagId === currentProject,
-            ),
-          },
-        ]
-      : []),
-    ...(currentProject === 1
-      ? [{ id: "public", label: "公开知识库", entries: visible }]
-      : []),
+    {
+      id: currentProject === 1 ? "public" : "project",
+      label: currentProject === 1 ? "公开知识库" : "项目知识库",
+      entries: visible,
+    },
   ];
   const sourceCount = new Set(
     items.flatMap((entry) =>
@@ -212,10 +205,9 @@ function KnowledgeWorkspace({
       state: {
         query: prompt,
         knowledgeEntryIds: entry ? [entry.id] : [],
-        knowledgeSelection:
-          entry?.domain || domain
-            ? { mode: "manual", domains: [entry?.domain ?? domain] }
-            : { mode: "all", domains: [] },
+        knowledgeSelection: entry?.domain
+          ? { mode: "manual", domains: [entry.domain] }
+          : { mode: "all", domains: [] },
       },
     });
   }
@@ -274,11 +266,7 @@ function KnowledgeWorkspace({
           ]}
         />
         {section !== "rules" ? (
-          <KnowledgeLibrary
-            key={domain ?? "all"}
-            mode={section === "wiki" ? "wiki" : "library"}
-            domain={domain}
-          />
+          <KnowledgeLibrary mode={section === "wiki" ? "wiki" : "library"} />
         ) : (
           <>
             <div className="knowledge-toolbar">
@@ -352,17 +340,10 @@ function KnowledgeWorkspace({
                   selected={node}
                   onSelect={setNode}
                   onOpen={setDetail}
-                  domain={domain}
-                  onDomainSelect={(id) => {
-                    if (
-                      id === undefined ||
-                      KNOWLEDGE_DOMAINS.some((item) => item.id === id)
-                    ) {
-                      setDomain(id);
-                      setCategory(undefined);
-                      setPage(1);
-                    }
-                  }}
+                  projectName={
+                    projectName ??
+                    (currentProject === 1 ? "公开项目" : "当前项目")
+                  }
                 />
                 <section
                   className="knowledge-records"
@@ -562,7 +543,6 @@ function KnowledgeWorkspace({
           key={editing === "new" ? "new" : `${editing.id}:${editing.revision}`}
           entry={editing === "new" ? null : editing}
           categories={data?.categories ?? []}
-          defaultDomain={domain}
           onClose={() => setEditing(null)}
           onSaved={saved}
         />

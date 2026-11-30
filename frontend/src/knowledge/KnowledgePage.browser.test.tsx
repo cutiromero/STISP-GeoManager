@@ -74,6 +74,7 @@ const privateEntry: KnowledgeEntry = {
   ruleKind: "numeric_range",
   ruleConfig: { field: "ndvi", minimum: -1, maximum: 1 },
 };
+const projectMineralEntry = { ...publicEntry, projectTagId: 2 };
 function show() {
   return render(
     <AntApp>
@@ -87,7 +88,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   scope.current = "2";
   api.entries.mockResolvedValue({
-    items: [publicEntry, privateEntry],
+    items: [projectMineralEntry, privateEntry],
     total: 2,
     categories: ["矿物学", "遥感"],
     canEdit: false,
@@ -259,25 +260,41 @@ describe("knowledge network and records", () => {
     );
   });
 
-  it("groups records by project and public scope without the research direction strip", async () => {
+  it("keeps the graph and records scoped to the current project", async () => {
+    api.entries.mockResolvedValue({
+      items: [publicEntry, privateEntry],
+      total: 2,
+      categories: ["矿物学", "遥感"],
+      canEdit: false,
+    });
     show();
     const local = await screen.findByRole("region", { name: "项目知识库" });
-    const shared = screen.getByRole("region", { name: "公开知识库" });
     expect(
       within(local).getByRole("button", { name: privateEntry.title }),
     ).toBeVisible();
+    const graph = screen.getByRole("region", { name: "知识关系网络" });
+    expect(within(graph).getByText("生态项目")).toBeVisible();
     expect(
-      within(shared).getByRole("button", { name: publicEntry.title }),
+      within(graph).getByRole("button", { name: "筛选节点：NDVI" }),
     ).toBeVisible();
     expect(
-      local.compareDocumentPosition(shared) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(screen.getByText("项目知识库：生态项目")).toBeVisible();
-    expect(screen.queryByText("按研究方向探索")).not.toBeInTheDocument();
+      within(graph).queryByRole("button", { name: "筛选节点：石英" }),
+    ).not.toBeInTheDocument();
+    expect(
+      within(graph).queryByRole("group", { name: "知识图谱领域" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("region", { name: "公开知识库" }),
+    ).not.toBeInTheDocument();
   });
 
   it("clears knowledge and open details immediately on project switch", async () => {
     const view = show();
+    const oldNode = await screen.findByRole("button", {
+      name: "筛选节点：NDVI",
+    });
+    fireEvent.keyDown(oldNode, { key: "Enter" });
+    fireEvent.click(screen.getByRole("button", { name: "放大知识网络" }));
     fireEvent.click(
       await screen.findByRole("button", { name: privateEntry.title }),
     );
@@ -299,6 +316,13 @@ describe("knowledge network and records", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText(privateEntry.title)).not.toBeInTheDocument();
     expect(
+      await screen.findByRole("button", { name: "筛选节点：石英" }),
+    ).toBeVisible();
+    expect(screen.getByLabelText("知识网络缩放比例")).toHaveTextContent("100%");
+    expect(
+      screen.queryByRole("button", { name: "筛选节点：NDVI" }),
+    ).not.toBeInTheDocument();
+    expect(
       await screen.findByRole("region", { name: "公开知识库" }),
     ).toBeVisible();
     expect(
@@ -314,22 +338,14 @@ describe("knowledge network and records", () => {
       canEdit: true,
     });
     show();
-    fireEvent.click(
-      await screen.findByRole("button", {
-        name: publicEntry.title,
-        exact: true,
-      }),
-    );
+    const record = await screen.findByRole("button", {
+      name: privateEntry.title,
+      exact: true,
+    });
     expect(
-      screen.queryByRole("button", { name: /维护条目/ }),
+      screen.queryByRole("button", { name: publicEntry.title, exact: true }),
     ).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    await waitFor(() =>
-      expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
-    );
-    fireEvent.click(
-      screen.getByRole("button", { name: privateEntry.title, exact: true }),
-    );
+    fireEvent.click(record);
     expect(
       await screen.findByRole("button", { name: /维护条目/ }),
     ).toBeVisible();

@@ -30,23 +30,18 @@ const networkDomains = [
     shortLabel: ["遥感基础", "油气管道", "地质填图推理", "干旱区生态治理"][
       index
     ]!,
-    color: ["#8ab5ec", "#dfb29c", "#b6a9dc", "#96ccb0"][index]!,
+    color: ["#236d83", "#a45532", "#625292", "#387451"][index]!,
   })),
   {
     id: "unclassified" as const,
     label: "未分区",
     shortLabel: "未分区",
-    color: "#92a2b2",
+    color: "#617276",
   },
 ];
-export const networkColors = [
-  "#65c8c6",
-  "#8ab5ec",
-  "#d6bd82",
-  "#96ccb0",
-  "#b6a9dc",
-  "#dfb29c",
-];
+const domainColors = new Map<string, string>(
+  networkDomains.map(({ id, color }) => [id, color]),
+);
 export const nodeRadius = (degree: number) =>
   6 + Math.min(4, Math.sqrt(Math.max(0, degree - 1)) * 1.4);
 
@@ -98,7 +93,6 @@ export function buildNetwork(
   height = 580,
 ) {
   const edges = [...entries].sort((a, b) => a.id - b.id);
-  const categories = [...new Set(edges.map((entry) => entry.category))];
   const nodeCategories = new Map<string, string>();
   const votes = new Map<string, Map<string, number>>();
   const neighbors = new Map<string, Set<string>>();
@@ -127,10 +121,7 @@ export function buildNetwork(
         domain,
         category: nodeCategories.get(id)!,
         degree: [...domains.values()].reduce((sum, count) => sum + count, 0),
-        color:
-          networkColors[
-            categories.indexOf(nodeCategories.get(id)!) % networkColors.length
-          ]!,
+        color: domainColors.get(domain) ?? domainColors.get("unclassified")!,
         x: 0,
         y: 0,
         primary: false,
@@ -160,8 +151,8 @@ export function buildNetwork(
         {
           id: rootId,
           domain: null,
-          label: "时空知识库",
-          color: "#8ab5ec",
+          label: "项目知识库",
+          color: "#173f55",
           radius: 13,
           x: 0,
           y: 0,
@@ -233,7 +224,19 @@ export function buildNetwork(
   );
   for (const node of [...anchors, ...nodes])
     Object.assign(node, positions.get(node.id));
-  return { nodes, edges, anchors, navigation, domains: groups, width, height };
+  const communities = components
+    .filter((component) => component.length > 2)
+    .map((component) => component.map((node) => node.id));
+  return {
+    nodes,
+    edges,
+    anchors,
+    navigation,
+    domains: groups,
+    communities,
+    width,
+    height,
+  };
 }
 
 /** Offset parallel relations and self-relations without introducing new edges. */
