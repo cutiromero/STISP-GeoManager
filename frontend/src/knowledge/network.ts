@@ -151,7 +151,7 @@ export function buildNetwork(
         {
           id: rootId,
           domain: null,
-          label: "项目知识库",
+          label: "时空知识库",
           color: "#173f55",
           radius: 13,
           x: 0,

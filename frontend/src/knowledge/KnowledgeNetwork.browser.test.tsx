@@ -113,7 +113,6 @@ function show(shownEntries = entries) {
             selected={selected}
             onSelect={setSelected}
             onOpen={open}
-            projectName="遥感示范项目"
           />
         </main>
       </AntApp>
@@ -134,18 +133,13 @@ it("presents the real 90-entry collection as one connected overview on desktop a
     ).toHaveLength(4),
   );
   const stage = container.querySelector(".knowledge-network-stage")!;
-  const markerShadow = stage.querySelector(".knowledge-node-shadow")!;
-  const markerLight = stage.querySelector(".knowledge-node-light")!;
-  expect(markerShadow).toHaveAttribute(
-    "fill",
-    expect.stringContaining("-depth-shadow"),
+  const overviewMarker = stage.querySelector(".knowledge-node-core")!;
+  expect(getComputedStyle(overviewMarker).fill).toBe(
+    getComputedStyle(overviewMarker).color,
   );
-  expect(markerLight).toHaveAttribute(
-    "fill",
-    expect.stringContaining("-node-light"),
+  expect(stage.querySelector("pattern")).not.toHaveAttribute(
+    "patternTransform",
   );
-  expect(getComputedStyle(markerShadow).pointerEvents).toBe("none");
-  expect(getComputedStyle(markerLight).pointerEvents).toBe("none");
   await waitFor(() => expect(stage).toHaveClass("is-opening"));
   const line = stage.querySelector(".knowledge-edge-line")!;
   expect(getComputedStyle(line).animationName).toBe(
@@ -233,7 +227,7 @@ it("keeps a restrained overview, reveals labels on focus and opens real relation
   expect(
     screen.queryByRole("button", { name: /聚焦知识分区|全部领域/ }),
   ).not.toBeInTheDocument();
-  expect(screen.getByText("遥感示范项目")).toBeVisible();
+  expect(screen.getByText("选中概念，沿关系查看知识与来源。")).toBeVisible();
   fireEvent.blur(minor);
   await page.screenshot({
     path: "../../test-results/knowledge-atlas-desktop.png",
@@ -399,3 +393,44 @@ it.each([false, true])(
     });
   },
 );
+
+it("clears a selected concept on a blank tap and keeps it selected while panning", async () => {
+  vi.spyOn(Element.prototype, "setPointerCapture").mockImplementation(() => {});
+  const { container } = show();
+  const stage = container.querySelector(".knowledge-network-stage")!;
+  const svg = stage.querySelector<SVGSVGElement>(".knowledge-network-svg")!;
+  await waitFor(() => expect(svg.viewBox.baseVal.width).toBeGreaterThan(850));
+  const viewport = svg.querySelector(".knowledge-network-viewport")!;
+  const background = svg.querySelector(".knowledge-network-canvas")!;
+  const node = screen.getByRole("button", { name: "筛选节点：NDVI" });
+  const point = node
+    .querySelector(".knowledge-node-core")!
+    .getBoundingClientRect();
+  const atNode = {
+    pointerId: 1,
+    clientX: point.x + point.width / 2,
+    clientY: point.y + point.height / 2,
+  };
+  fireEvent.pointerDown(node, { button: 0, ...atNode });
+  fireEvent.pointerUp(svg, atNode);
+  expect(node).toHaveAttribute("aria-pressed", "true");
+
+  const bounds = svg.getBoundingClientRect();
+  const blank = {
+    pointerId: 1,
+    clientX: bounds.x + 18,
+    clientY: bounds.y + 18,
+  };
+  const panned = { ...blank, clientX: blank.clientX + 65 };
+  fireEvent.pointerDown(background, { button: 0, ...blank });
+  fireEvent.pointerMove(svg, panned);
+  fireEvent.pointerUp(svg, panned);
+  expect(node).toHaveAttribute("aria-pressed", "true");
+
+  const transform = viewport.getAttribute("transform");
+  fireEvent.pointerDown(background, { button: 0, ...blank });
+  fireEvent.pointerUp(svg, blank);
+  expect(viewport).toHaveAttribute("transform", transform);
+  expect(node).toHaveAttribute("aria-pressed", "false");
+  expect(screen.getByRole("complementary", { name: "概念索引" })).toBeVisible();
+});

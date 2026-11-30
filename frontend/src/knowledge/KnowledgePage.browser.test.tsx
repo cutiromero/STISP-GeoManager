@@ -287,7 +287,7 @@ describe("knowledge network and records", () => {
       within(local).getByRole("button", { name: privateEntry.title }),
     ).toBeVisible();
     const graph = screen.getByRole("region", { name: "知识关系网络" });
-    expect(within(graph).getByText("生态项目")).toBeVisible();
+    expect(screen.getByText("项目知识库：生态项目")).toBeVisible();
     expect(
       within(graph).getByRole("button", { name: "筛选节点：NDVI" }),
     ).toBeVisible();

@@ -340,10 +340,6 @@ function KnowledgeWorkspace({
                   selected={node}
                   onSelect={setNode}
                   onOpen={setDetail}
-                  projectName={
-                    projectName ??
-                    (currentProject === 1 ? "公开项目" : "当前项目")
-                  }
                 />
                 <section
                   className="knowledge-records"
