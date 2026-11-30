@@ -192,7 +192,7 @@
 
 .hermes-progress-nodes {
   display: grid;
-  gap: 6px;
+  gap: 8px;
   list-style: none;
   margin: 8px 0 0;
   padding: 0;
@@ -206,7 +206,7 @@
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr);
   align-items: start;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
   height: 100%;
   text-align: start;
@@ -242,6 +242,30 @@
   line-height: 1.45;
 }
 
+.hermes-progress-inline .hermes-progress-nodes > li {
+  position: relative;
+}
+
+.hermes-progress-inline .hermes-progress-nodes > li:not(:last-child)::after {
+  position: absolute;
+  inset-block: 38px -5px;
+  inset-inline-start: 22px;
+  width: 1px;
+  background: #d2dfd5;
+  content: "";
+  pointer-events: none;
+}
+
+.hermes-progress-inline .hermes-progress-node strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hermes-progress-inline .hermes-node-detail[data-preview] {
+  display: none;
+}
+
 .hermes-progress-node small {
   margin-top: 3px;
   color: #5f746b;
@@ -260,7 +284,9 @@
 }
 
 .hermes-progress-node[data-status="completed"] .hermes-progress-icon {
-  color: #327650;
+  color: #397358;
+  border-color: #d0e0d0;
+  background: #ecf4eb;
 }
 
 .hermes-progress-node[data-status="in_progress"] .hermes-progress-icon {

@@ -498,7 +498,6 @@ def validate_submission(user, body):
 def submit(user, body, retry_of=None, *, preflight_digest=None, operator_copy=None):
     data = validate_submission(user, body)
     if operator_copy:
-        require_actor(user, project_id(), "download_algorithm")
         from .runtime import require_copy_isolation
 
         require_copy_isolation()
@@ -633,8 +632,6 @@ def check_live_task(task):
         raise ComputeError("算法或版本已停用，计算已停止")
     if task.trial:
         require_actor(user, task.project_tag_id, "manage_algorithms")
-    if task.operator_copy:
-        require_actor(user, task.project_tag_id, "download_algorithm")
     for record in task.input_records.select_related("resource"):
         if (
             record.resource is None

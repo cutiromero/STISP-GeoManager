@@ -315,21 +315,6 @@ def knowledge_domains_for_goal(goal):
 
 
 def compact_algorithms(user, query, run):
-    from .tools import _algorithm_list
+    from .algorithm_catalog import compact_algorithms as catalog
 
-    result = _algorithm_list(user, query, version_ids=algorithm_ids(run))
-    return {
-        "items": [
-            {
-                "name": row["name"][:120],
-                "identifier": row["identifier"],
-                "description": row["description"][:180],
-                "versions": [
-                    {"id": version["id"], "version": version["version"]}
-                    for version in row["versions"][:3]
-                ],
-            }
-            for row in result["items"][:6]
-        ],
-        "truncated": result["truncated"] or len(result["items"]) > 6,
-    }
+    return catalog(user, query, version_ids=algorithm_ids(run))

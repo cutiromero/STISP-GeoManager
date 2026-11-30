@@ -1,6 +1,6 @@
 from django.db.models import Case, F, IntegerField, Q, TextField, Value, When
 
-from .tools import brief
+from .project_data import brief
 
 
 DESCRIPTION_LIMIT = 800

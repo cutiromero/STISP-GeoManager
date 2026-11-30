@@ -118,7 +118,7 @@ def workflow_plan(version_id=None, name=None):
                 "prepare_research_geology_changes",
                 *SUGGESTED_TOOLS["operator"],
             )
-        if node["kind"] == "human" or node["review"]["human"]:
+        if node["kind"] == "human":
             step["consultResearcher"] = True
         nodes.append(step)
     domain_skill = DOMAIN_SKILLS.get(version.flow.code)
@@ -215,8 +215,8 @@ def resolve_input(session, user, policy, version, key, identity):
     return resolve_discoverable_resource(user, policy, identity)
 
 
-def published_version(identity=None, identifier=None):
-    candidates = (
+def published_versions():
+    return (
         AlgorithmVersion.objects.select_related("algorithm")
         .filter(
             status="published",
@@ -227,6 +227,10 @@ def published_version(identity=None, identifier=None):
             Q(manifest__agent__enabled=True) | Q(manifest__agent__enabled__isnull=True)
         )
     )
+
+
+def published_version(identity=None, identifier=None):
+    candidates = published_versions()
     if identity is not None:
         version = candidates.filter(pk=identity).first()
     elif identifier:
@@ -242,7 +246,6 @@ def published_version(identity=None, identifier=None):
 def compute_tool(
     session, user, policy, name, args, *, turn_id, fingerprint, approval_digest=None
 ):
-    from apps.compute.access import permission, require_actor
     from apps.compute import operator_copies
     from .compute_result_tools import _read_output
     from .compute_tools import compact_task
@@ -268,15 +271,12 @@ def compute_tool(
     if name == "inspect_research_operator":
         task_id = args.get("taskId")
         task = session_task(session, user, policy, task_id) if task_id else None
-        version = (
-            task.version
-            if task
-            else published_version(args.get("versionId"), args.get("identifier"))
+        version = published_version(
+            task.version_id if task else args.get("versionId"), args.get("identifier")
         )
         snapshot = task.operator_copy if task else None
         filename = args.get("file")
         if filename:
-            require_actor(user, session.project_tag_id, "download_algorithm")
             return operator_copies.inspect_source(
                 version, filename, args.get("offset", 0), snapshot=snapshot
             )
@@ -297,8 +297,7 @@ def compute_tool(
                 if key in version.manifest
             },
         }
-        if permission(user, "download_algorithm"):
-            result.update(operator_copies.inspect_source(version, snapshot=snapshot))
+        result.update(operator_copies.inspect_source(version, snapshot=snapshot))
         return result
     if name == "submit_research_compute":
         version = published_version(args["versionId"])
@@ -318,18 +317,14 @@ def compute_tool(
             else {}
         )
         reuse_id = args.get("reuseOperatorCopyFrom")
-        if edits or snapshot or reuse_id:
-            require_actor(user, session.project_tag_id, "download_algorithm")
+        if edits or reuse_id:
             inherited = snapshot.get("edits", [])
             if reuse_id:
                 seed = session_task(session, user, policy, reuse_id)
                 inherited = seed.operator_copy.get("edits", [])
                 if not inherited:
                     raise ComputeError("请选择已生成算子副本的任务")
-            if edits or reuse_id:
-                snapshot = operator_copies.prepare(
-                    version, [*inherited, *(edits or [])]
-                )
+            snapshot = operator_copies.prepare(version, [*inherited, *(edits or [])])
         digest = hashlib.sha256(f"{turn_id}:{fingerprint}".encode()).hexdigest()[:40]
         task = services.submit(
             user,

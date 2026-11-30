@@ -1,8 +1,8 @@
 import {
   ApartmentOutlined,
-  CheckCircleOutlined,
+  CheckOutlined,
   ClockCircleOutlined,
-  CloseCircleOutlined,
+  CloseOutlined,
   ExpandOutlined,
   LoadingOutlined,
   UnorderedListOutlined,
@@ -22,8 +22,8 @@ export type ResearchPath = { name: string; versionId: number; steps: Step[] };
 const statusIcons = {
   pending: ClockCircleOutlined,
   in_progress: LoadingOutlined,
-  completed: CheckCircleOutlined,
-  cancelled: CloseCircleOutlined,
+  completed: CheckOutlined,
+  cancelled: CloseOutlined,
 };
 
 export function todoPlan(value: unknown): TodoPlan | undefined {
@@ -143,12 +143,11 @@ export default function HermesTaskProgress({
         description: step.direction,
       }));
   const running = nodes.find((node) => node.status === "in_progress");
-  const selected =
-    (selection?.group === group
+  const inspected =
+    selection?.group === group
       ? nodes.find((node) => node.id === selection.id)
-      : undefined) ??
-    running ??
-    nodes[0];
+      : undefined;
+  const selected = inspected ?? running ?? nodes[0];
   const select = (id: string) => setSelection({ group, id });
   const completed = tasks.filter((task) => task.status === "completed").length;
   const statusLabels = {
@@ -190,6 +189,7 @@ export default function HermesTaskProgress({
           {selected && (
             <NodeDetail
               node={selected}
+              preview={!inspected}
               status={selected.status && statusLabels[selected.status]}
               nodes={nodes}
               onSelect={select}
@@ -280,7 +280,7 @@ function Nodes({
                 <Icon />
               </span>
               <span>
-                <strong>{node.title}</strong>
+                <strong title={node.title}>{node.title}</strong>
                 <small>
                   {node.status
                     ? statuses[node.status]
@@ -297,11 +297,13 @@ function Nodes({
 
 function NodeDetail({
   node,
+  preview,
   status,
   nodes,
   onSelect,
 }: {
   node: ProgressNode;
+  preview: boolean;
   status?: string;
   nodes: ProgressNode[];
   onSelect: (id: string) => void;
@@ -318,6 +320,7 @@ function NodeDetail({
   return (
     <section
       className="hermes-node-detail"
+      data-preview={preview || undefined}
       aria-label={ui("节点详情", "Node details")}
     >
       <h3>{node.title}</h3>

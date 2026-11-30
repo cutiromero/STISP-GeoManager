@@ -6,7 +6,6 @@ import {
   DownOutlined,
   DeleteOutlined,
   GlobalOutlined,
-  HistoryOutlined,
   NodeIndexOutlined,
   PlusOutlined,
   RobotOutlined,
@@ -20,7 +19,6 @@ import {
   Input,
   Popconfirm,
   Popover,
-  Segmented,
   Dropdown,
   Tooltip,
   Space,
@@ -57,7 +55,7 @@ import type {
 import { useComputeText } from "../compute/ui";
 import { useAppContext } from "../contexts/AppContext";
 import { useProjectContext } from "../projects/ProjectContext";
-import AgentPage from "./AgentPage";
+import AgentRuntimeSwitch from "./AgentRuntimeSwitch";
 import AgentWorkspaceLayout, {
   AgentComposerFrame,
   conversationTime,
@@ -136,20 +134,19 @@ function errorText(error: unknown) {
 }
 
 export default function HermesPage() {
+  const ui = useComputeText();
   const { user } = useAppContext();
   const project = useProjectContext();
   const location = useLocation();
-  const runtime = new URLSearchParams(location.search).get("runtime");
   const mode = location.pathname === "/agent/chat" ? "chat" : "agent";
   const state = record(location.state);
-  const platformWorkflow = Boolean(
-    state.businessFlowLaunch ||
-    state.researchDemo ||
-    new URLSearchParams(location.search).has("conversationId"),
-  );
-  if (!user) return <AgentPage />;
-  if (runtime !== "hermes" || platformWorkflow)
-    return <AgentPage runtimeSwitch={<RuntimeSwitch modern={false} />} />;
+  if (!user)
+    return (
+      <Alert
+        message={ui("请登录后使用新版智能体", "Sign in to use the new agent")}
+        action={<Link to="/login">{ui("登录", "Sign in")}</Link>}
+      />
+    );
   return (
     <AgentRoute
       key={JSON.stringify([
@@ -159,31 +156,6 @@ export default function HermesPage() {
         state.hermesWorkflow ? location.key : "",
       ])}
       mode={mode}
-    />
-  );
-}
-
-function RuntimeSwitch({ modern }: { modern: boolean }) {
-  const ui = useComputeText();
-  const navigate = useNavigate();
-  const location = useLocation();
-  return (
-    <Segmented
-      size="small"
-      aria-label={ui("智能体运行版本", "Agent runtime")}
-      value={modern ? "hermes" : "classic"}
-      options={[
-        { value: "classic", label: ui("经典版", "Classic") },
-        { value: "hermes", label: ui("新版", "New") },
-      ]}
-      onChange={(value) => {
-        const query = new URLSearchParams(location.search);
-        query.delete("conversationId");
-        query.delete("runId");
-        if (value === "hermes") query.set("runtime", "hermes");
-        else query.delete("runtime");
-        navigate({ pathname: location.pathname, search: query.toString() });
-      }}
     />
   );
 }
@@ -224,7 +196,7 @@ function AgentRoute({ mode }: { mode: Mode }) {
   if (runtime === "unavailable")
     return (
       <div style={{ padding: 24 }}>
-        <RuntimeSwitch modern />
+        <AgentRuntimeSwitch modern />
         <Alert
           type="error"
           showIcon
@@ -472,9 +444,6 @@ function Workspace({
           </Button>
         )}
       </div>
-      <Link to="/agent/history" className="agent-muted">
-        <HistoryOutlined /> {ui("原有记录", "Previous conversations")}
-      </Link>
     </aside>
   );
 
@@ -489,7 +458,7 @@ function Workspace({
         mode === "agent" ? ui("智能体", "Agent") : ui("快速对话", "Chat")
       }
       title={selected?.title}
-      actions={<RuntimeSwitch modern />}
+      actions={<AgentRuntimeSwitch modern />}
     >
       {selection ? (
         <Thread
@@ -951,6 +920,7 @@ function Thread({
                       "read_knowledge_document",
                       "check_knowledge_constraints",
                       "submit_research_compute",
+                      "get_platform_link",
                     ].includes(event.tool)
                   )
                     refreshToolResults(id);

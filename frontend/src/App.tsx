@@ -72,7 +72,7 @@ const ComputePage = lazy(() => import("./compute/ComputePage"));
 const NonGeoPage = lazy(() => import("./pages/NonGeoPage"));
 const ResultsPage = lazy(() => import("./pages/ResultsPage"));
 const EcologyMonitorPage = lazy(() => import("./pages/EcologyMonitorPage"));
-const AgentPage = lazy(() => import("./agent/HermesPage"));
+const AgentRuntimeRoute = lazy(() => import("./agent/AgentRuntimeRoute"));
 const AgentHistoryPage = lazy(() => import("./agent/AgentPage"));
 const BusinessFlowsPage = lazy(
   () => import("./businessflows/BusinessFlowsPage"),
@@ -361,8 +361,11 @@ export default function App({
                   path="/agent"
                   element={<Navigate to="/agent/workbench" replace />}
                 />
-                <Route path="/agent/chat" element={<AgentPage />} />
-                <Route path="/agent/workbench" element={<AgentPage />} />
+                <Route path="/agent/chat" element={<AgentRuntimeRoute />} />
+                <Route
+                  path="/agent/workbench"
+                  element={<AgentRuntimeRoute />}
+                />
                 <Route path="/agent/history" element={<AgentHistoryPage />} />
 
                 <Route

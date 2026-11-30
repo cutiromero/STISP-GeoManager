@@ -8,13 +8,26 @@ MAX_BYTES = 24000
 
 
 def search_knowledge(run, user, query, *, allow_documents=True):
-    from apps.knowledge.library import search_documents, visible_documents
-    from apps.knowledge.services import search_entries, visible_entries
-    from apps.knowledge.weknora_client import WeKnoraError
     from .selections import knowledge_domains, require_knowledge
 
     require_knowledge(run)
-    domains = knowledge_domains(run, query)
+    return search_sources(
+        user,
+        query,
+        domains=knowledge_domains(run, query),
+        evidence_count=len(run.evidence),
+        allow_documents=allow_documents,
+        include_guidance=True,
+    )
+
+
+def search_sources(
+    user, query, *, domains, evidence_count, allow_documents, include_guidance=False
+):
+    from apps.knowledge.library import search_documents, visible_documents
+    from apps.knowledge.services import search_entries, visible_entries
+    from apps.knowledge.weknora_client import WeKnoraError
+
     structured = search_entries(user, query, limit=8, domains=domains)
     document_search = {"items": [], "available": False, "detail": "文档正文读取未开启"}
     if allow_documents:
@@ -38,19 +51,22 @@ def search_knowledge(run, user, query, *, allow_documents=True):
             "detail": document_search["detail"],
         },
         "truncated": False,
-        "citationGuide": "只使用各条目的citation引用；id/documentId是存储标识，不是证据编号。",
-        "retrievalGuide": (
+    }
+    if include_guidance:
+        result["citationGuide"] = (
+            "只使用各条目的citation引用；id/documentId是存储标识，不是证据编号。"
+        )
+        result["retrievalGuide"] = (
             "documents是当前项目的候选原文片段，按内容确认是否能回答问题。"
             "无关片段按未命中处理。通用概念照常解释。"
             "具体地层的时代、岩性和分布以相关辞书或文献核实，未命中时可以说明地层单位的含义。"
             "需要更多原文时用read_knowledge_document(documentId,offset,limit)，"
             "documentId属于知识库。"
-        ),
-    }
+        )
     pairs = []
 
     def add(item, collection, limit):
-        number = len(run.evidence) + len(pairs) + 1
+        number = evidence_count + len(pairs) + 1
         item = {**item, "evidenceId": number, "citation": f"[证据 {number}]"}
         result[collection].append(item)
         if len(json.dumps(result, ensure_ascii=False).encode()) > limit:
@@ -89,12 +105,18 @@ def search_knowledge(run, user, query, *, allow_documents=True):
 
 
 def read_knowledge_document(run, user, args):
-    from apps.knowledge.library import read_document
-    from apps.knowledge.weknora_client import WeKnoraError
     from .selections import knowledge_domains, require_knowledge
 
     require_knowledge(run)
-    domains = knowledge_domains(run)
+    return read_source(
+        user, args, domains=knowledge_domains(run), evidence_count=len(run.evidence)
+    )
+
+
+def read_source(user, args, *, domains, evidence_count):
+    from apps.knowledge.library import read_document
+    from apps.knowledge.weknora_client import WeKnoraError
+
     try:
         result = read_document(
             user,
@@ -110,7 +132,7 @@ def read_knowledge_document(run, user, args):
     check_document_evidence(
         user, [(result["documentId"], result["documentSha256"])], domains=domains
     )
-    number = len(run.evidence) + 1
+    number = evidence_count + 1
     item = {
         **result,
         "sourceKind": "document_excerpt",

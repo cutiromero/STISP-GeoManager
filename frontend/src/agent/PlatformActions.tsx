@@ -2,14 +2,7 @@ import { Button, Space, Typography } from "antd";
 import { EnvironmentOutlined, LinkOutlined } from "@ant-design/icons";
 import type { AgentPlatformAction } from "../api/generated/types.gen";
 import { useComputeText } from "../compute/ui";
-
-const pages = {
-  business_flows: "/business-flows",
-  map: "/map",
-  resources: "/resources/catalog",
-  compute: "/compute",
-  knowledge: "/resources/knowledge-base",
-} as const;
+import { platformPageUrl } from "./platformPageLinks";
 
 export function platformActionUrl(
   action: AgentPlatformAction,
@@ -36,12 +29,7 @@ export function platformActionUrl(
     query.set("sceneId", String(action.sceneId));
     return `/map?${query}`;
   }
-  if (
-    action.kind === "page" &&
-    action.page &&
-    Object.prototype.hasOwnProperty.call(pages, action.page)
-  )
-    return `${pages[action.page]}?${query}`;
+  if (action.kind === "page") return platformPageUrl(action.page, projectId);
   return null;
 }
 

@@ -7,10 +7,12 @@ import {
   within,
 } from "@testing-library/react";
 import { App } from "antd";
+import { Suspense } from "react";
 import { MemoryRouter } from "react-router-dom";
 import { expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { ApiError, requestEventStream, requestJson } from "../api/client";
+import AgentRuntimeRoute from "./AgentRuntimeRoute";
 import HermesPage from "./HermesPage";
 
 vi.mock("../components/WorkspaceHeader", () => ({ default: () => null }));
@@ -278,11 +280,13 @@ it("keeps the classic runtime as the default and allows explicit switching", asy
   render(
     <App>
       <MemoryRouter initialEntries={["/agent/workbench?projectTagId=1"]}>
-        <HermesPage />
+        <Suspense>
+          <AgentRuntimeRoute />
+        </Suspense>
       </MemoryRouter>
     </App>,
   );
-  expect(screen.getByText("原有记录页面")).toBeVisible();
+  expect(await screen.findByText("原有记录页面")).toBeVisible();
   expect(request).not.toHaveBeenCalled();
   fireEvent.click(screen.getByText("新版"));
   expect(
@@ -293,16 +297,42 @@ it("keeps the classic runtime as the default and allows explicit switching", asy
   expect(await screen.findByText("原有记录页面")).toBeVisible();
 });
 
+it("keeps an explicit Hermes route in Hermes when a classic conversation parameter is present", async () => {
+  vi.mocked(requestJson).mockImplementation(async (address) => {
+    if (address.endsWith("/v1/capabilities"))
+      return { session_modes: ["agent"] };
+    if (address.includes("/api/sessions")) return { data: [] };
+    throw new Error(`Unexpected request ${address}`);
+  });
+  render(
+    <App>
+      <MemoryRouter
+        initialEntries={["/agent/workbench?runtime=hermes&conversationId=17"]}
+      >
+        <Suspense>
+          <AgentRuntimeRoute />
+        </Suspense>
+      </MemoryRouter>
+    </App>,
+  );
+  expect(
+    await screen.findByRole("textbox", { name: "输入消息" }),
+  ).toBeVisible();
+  expect(screen.queryByText("原有记录页面")).toBeNull();
+});
+
 it("opens a versioned research task with the shared data picker and native task list", async () => {
   const session = { id: "stisp_research", title: "新会话", last_run_id: null };
   const taskId = "f8c01bb8-b122-4e13-b480-aee6f4862d98";
+  const longTitle =
+    "核对字段值并整理每份调查样点的日期、海拔、定位坐标和原始登记表";
   const plan = {
     revision: 1,
     todos: [
       { id: "inspect", content: "检查样点字段", status: "in_progress" },
       {
         id: "validate",
-        content: "核对字段值",
+        content: longTitle,
         status: "pending",
         parent: "inspect",
       },
@@ -346,6 +376,24 @@ it("opens a versioned research task with the shared data picker and native task 
       content: JSON.stringify({ taskId }),
     },
   ];
+  const linkMessage = {
+    id: 5,
+    role: "tool",
+    tool_name: "get_platform_link",
+    content: JSON.stringify({
+      page: "compute",
+      title: "打开计算中心",
+      projectId: 1,
+      url: "/compute?projectTagId=1",
+    }),
+  };
+  let platformLinkReady = false;
+  let submitted = "";
+  const transcript = () => [
+    { id: 0, role: "user", content: submitted },
+    ...savedMessages,
+    ...(platformLinkReady ? [linkMessage] : []),
+  ];
   let finished = false;
   vi.mocked(requestJson).mockImplementation(async (address, options) => {
     if (address.endsWith("/v1/capabilities"))
@@ -367,10 +415,12 @@ it("opens a versioned research task with the shared data picker and native task 
       };
     }
     if (address.endsWith("/v1/runs")) {
-      expect(options?.body).toMatchObject({
+      const body = options?.body as { input?: string } | undefined;
+      expect(body).toMatchObject({
         input: expect.stringMatching(/版本编号 17[\s\S]*核对调查资料[\s\S]*42/),
         session_id: session.id,
       });
+      submitted = body?.input ?? "";
       return { run_id: "run_research", status: "started" };
     }
     if (address.endsWith("/v1/runs/run_research"))
@@ -379,12 +429,12 @@ it("opens a versioned research task with the shared data picker and native task 
         output: "已完成资料检查",
       };
     if (address.endsWith(`/api/sessions/${session.id}/messages?latest=true`))
-      return { data: savedMessages };
+      return { data: transcript() };
     if (address.endsWith(`/api/sessions/${session.id}/messages`)) {
       return {
         data: [
-          ...savedMessages,
-          { id: 4, role: "assistant", content: "已完成资料检查" },
+          ...transcript(),
+          { id: 6, role: "assistant", content: "已完成资料检查" },
         ],
       };
     }
@@ -393,6 +443,7 @@ it("opens a versioned research task with the shared data picker and native task 
 
   let complete = () => {};
   let update = () => {};
+  let deliverLink = () => {};
   vi.mocked(requestEventStream).mockImplementation(async (_, onEvent) => {
     onEvent("message", {
       seq: 1,
@@ -418,6 +469,16 @@ it("opens a versioned research task with the shared data picker and native task 
           todos: plan.todos.map((task) => ({ ...task, status: "completed" })),
         }),
       });
+    deliverLink = () => {
+      platformLinkReady = true;
+      onEvent("message", {
+        seq: 4,
+        event: "tool.completed",
+        tool: "get_platform_link",
+        preview: linkMessage.content,
+        error: false,
+      });
+    };
     await new Promise<void>((resolve) => {
       complete = resolve;
     });
@@ -457,9 +518,15 @@ it("opens a versioned research task with the shared data picker and native task 
   fireEvent.click(screen.getByRole("button", { name: "发送" }));
   const progress = screen.getByRole("complementary", { name: "任务进度" });
   const task = await within(progress).findByRole("button", {
-    name: "核对字段值 待处理",
+    name: `${longTitle} 待处理`,
   });
   expect(task).toBeVisible();
+  const label = within(task).getByText(longTitle);
+  expect(getComputedStyle(label).textOverflow).toBe("ellipsis");
+  expect(label.scrollWidth).toBeGreaterThan(label.clientWidth);
+  expect(
+    within(progress).queryByRole("region", { name: "节点详情" }),
+  ).toBeNull();
   const main = screen.getByRole("textbox", { name: "输入消息" });
   expect(progress.getBoundingClientRect().left).toBeGreaterThan(
     main.getBoundingClientRect().right,
@@ -468,12 +535,17 @@ it("opens a versioned research task with the shared data picker and native task 
   const inlineDetail = within(progress).getByRole("region", {
     name: "节点详情",
   });
+  expect(within(inlineDetail).getByText(longTitle)).toBeVisible();
   expect(
     within(inlineDetail).getByRole("button", { name: "检查样点字段" }),
   ).toBeVisible();
   act(update);
   expect(within(progress).getByText("2 / 2")).toBeVisible();
   expect(within(inlineDetail).getByText("已完成")).toBeVisible();
+  act(deliverLink);
+  expect(
+    await screen.findByRole("link", { name: /打开计算中心/ }),
+  ).toHaveAttribute("href", "/compute?projectTagId=1");
 
   fireEvent.click(within(progress).getByRole("tab", { name: "业务流" }));
   fireEvent.click(
@@ -507,11 +579,9 @@ it("opens a versioned research task with the shared data picker and native task 
       name: "任务进度",
     });
     expect(within(narrowDrawer).getByText("确认样点表完整")).toBeVisible();
-    fireEvent.keyDown(narrowDrawer, {
-      key: "Escape",
-      code: "Escape",
-      keyCode: 27,
-    });
+    fireEvent.click(
+      within(narrowDrawer).getByRole("button", { name: "Close" }),
+    );
     await waitFor(() => expect(narrowDrawer).not.toBeVisible());
   } finally {
     await page.viewport(1600, 900);
@@ -520,6 +590,9 @@ it("opens a versioned research task with the shared data picker and native task 
   expect(
     await screen.findByRole("link", { name: "查看计算任务" }),
   ).toHaveAttribute("href", `/compute?task=${taskId}&projectTagId=1`);
+  expect(
+    await screen.findByRole("link", { name: /打开计算中心/ }),
+  ).toHaveAttribute("href", "/compute?projectTagId=1");
 });
 
 it("answers queued Hermes questions from the composer with native reply payloads", async () => {

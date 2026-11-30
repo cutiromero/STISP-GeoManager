@@ -345,3 +345,57 @@ def update_flow(user, flow, value):
                 flow.is_active = value["isActive"]
         flow.save(update_fields=["name", "description", "is_active", "updated_at"])
     return flow
+
+
+def list_published_flows(args, *, include_nodes=False):
+    from .scopes import catalog_flows
+
+    query = args.get("query", "")
+    if not isinstance(query, str) or len(query) > 120:
+        raise ValidationError("业务流关键词无效")
+    offset, limit = args.get("offset", 0), args.get("limit", 8)
+    if (
+        type(offset) is not int
+        or offset < 0
+        or type(limit) is not int
+        or not 1 <= limit <= 10
+    ):
+        raise ValidationError("业务流分页范围无效")
+    flows = (
+        catalog_flows()
+        .filter(is_active=True, name__icontains=query)
+        .select_related("current_version")[offset : offset + limit + 1]
+    )
+    rows = list(flows)
+    items = []
+    for flow in rows[:limit]:
+        if flow.current_version:
+            definition = flow.current_version.definition
+            items.append(
+                {
+                    "id": flow.pk,
+                    "code": flow.code,
+                    "name": flow.name,
+                    "description": flow.description[:800],
+                    "versionId": flow.current_version_id,
+                    "version": flow.current_version.version,
+                    **(
+                        {
+                            "inputRequirements": definition["inputRequirements"],
+                            "nodes": [
+                                {
+                                    key: node[key]
+                                    for key in ("id", "title", "kind", "review")
+                                }
+                                for node in definition["nodes"]
+                            ],
+                        }
+                        if include_nodes
+                        else {}
+                    ),
+                }
+            )
+    return {
+        "items": items,
+        "nextOffset": offset + limit if len(rows) > limit else None,
+    }

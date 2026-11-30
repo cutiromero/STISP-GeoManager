@@ -83,8 +83,11 @@ def test_admission_uses_native_run_and_session_ownership(
         assert response.json()["replayed"] is replayed
     first, second = calls[1][2], calls[2][2]
     assert first == second
-    assert first["payload"]["session_id"] == session_id
-    assert first["payload"]["model_options"] == {"reasoning_effort": "low"}
+    assert first["payload"] == {
+        "input": "请检查资料",
+        "session_id": session_id,
+        "model_options": {"reasoning_effort": "low"},
+    }
     assert first["headers"]["Idempotency-Key"] != "test-request"
     assert client.get(BASE + f"/v1/runs/{RUN}", **project).status_code == 200
     assert (
@@ -422,6 +425,21 @@ def test_native_project_tool_returns_scoped_catalog_with_a_receipt(
     )
     assert response.status_code == 200, response.content
     assert response.json()["items"][0]["id"] == environment["resource"].pk
+    description = environment["client"].post(
+        "/internal/hermes/tool/",
+        {
+            "session_id": identifier,
+            "tool_call_id": "tool-2",
+            "turn_id": "turn-native",
+            "name": "describe_resource",
+            "arguments": {"resourceId": environment["resource"].pk},
+        },
+        content_type="application/json",
+        HTTP_AUTHORIZATION="Bearer tool-test",
+    )
+    assert description.status_code == 200, description.content
+    assert description.json()["scannedRows"] == 4
+    assert "limitation" not in description.json()
     receipt = HermesToolReceipt.objects.get(session=session, name="search_resources")
     assert receipt.tool_call_id == "tool-1"
     assert receipt.evidence[0]["resourceId"] == environment["resource"].pk
@@ -443,3 +461,209 @@ def test_native_project_tool_returns_scoped_catalog_with_a_receipt(
     assert (
         environment["client"].get(address, **environment["header"]).status_code == 403
     )
+
+
+@pytest.mark.parametrize(
+    ("page", "path"),
+    [
+        ("map", "/map"),
+        ("resources", "/resources/catalog"),
+        ("compute", "/compute"),
+        ("knowledge", "/resources/knowledge-base"),
+        ("business_flows", "/business-flows"),
+    ],
+)
+def test_native_platform_link_uses_the_hermes_session_project(
+    setup_agent,  # noqa: F811
+    monkeypatch,
+    settings,
+    page,
+    path,
+):
+    from apps.agent.models import HermesToolReceipt
+
+    env = setup_agent
+    settings.HERMES_WEB_ENABLED = True
+    monkeypatch.setenv("STISP_HERMES_GATEWAY_KEY", "gateway-test")
+    monkeypatch.setenv("STISP_HERMES_TOOL_KEY", "tool-test")
+    with project_scope(env["scope"]):
+        session = HermesSession.objects.create(mode="agent", owner=env["user"])
+    payload = {
+        "session_id": gateway.platform_session_id(session.pk),
+        "tool_call_id": "page-call",
+        "turn_id": "page-turn",
+        "name": "get_platform_link",
+        "arguments": {"page": page},
+    }
+    response = env["client"].post(
+        "/internal/hermes/tool/",
+        payload,
+        content_type="application/json",
+        HTTP_AUTHORIZATION="Bearer tool-test",
+    )
+    assert response.status_code == 200, response.content
+    link = response.json()
+    assert link["page"] == page and link["projectId"] == session.project_tag_id
+    assert link["url"] == f"{path}?projectTagId={session.project_tag_id}"
+    assert link["title"].startswith("打开")
+    assert (
+        HermesToolReceipt.objects.get(
+            session=session, name="get_platform_link"
+        ).tool_call_id
+        == "page-call"
+    )
+
+
+def test_hermes_reads_source_within_the_project_scope(
+    setup_compute,  # noqa: F811
+):
+    from django.contrib.auth.models import Permission
+    from django.core.exceptions import PermissionDenied
+    from apps.agent.hermes_tools import execute
+    from apps.compute.access import permission
+    from apps.compute.models import AlgorithmResource, AlgorithmVersion
+    from apps.compute.packages import ComputeError, checksum
+    from apps.core.storage import app_path
+
+    env = setup_compute
+    owner, project, version = env["owner"], env["project"], env["version"]
+    owner.user_permissions.add(
+        *Permission.objects.filter(
+            codename__in=["use_local_model", "use_data_agent", "query_data"]
+        )
+    )
+    assert not permission(owner, "download_algorithm")
+    AgentPolicy.objects.create(pk=1, value={"operatorEnabled": True})
+    scope = ProjectScope((project.pk,), project.pk, owner.pk)
+    with project_scope(scope):
+        session = HermesSession.objects.create(mode="agent", owner=owner)
+        admin_session = HermesSession.objects.create(mode="agent", owner=env["admin"])
+    inspect = {"versionId": version.pk}
+    original = execute(session, "inspect_research_operator", inspect, "source")
+    assert original["files"]
+    file = original["files"][0]
+    source = execute(
+        session, "inspect_research_operator", {**inspect, "file": file}, "source"
+    )
+    assert source["file"] == file and source["source"].strip()
+    with pytest.raises(ComputeError):
+        execute(
+            session,
+            "inspect_research_operator",
+            {**inspect, "file": "../main.py"},
+            "source",
+        )
+    assert checksum(app_path(version.package_path)) == version.checksum
+
+    AlgorithmVersion._base_manager.filter(pk=version.pk).update(status="archived")
+    assert (
+        execute(session, "get_platform_link", {"page": "compute"}, "after-archive")[
+            "page"
+        ]
+        == "compute"
+    )
+    AlgorithmResource._base_manager.filter(pk=version.algorithm_id).update(
+        project_tag_id=env["other_project"].pk
+    )
+    with pytest.raises(ComputeError) as failure:
+        execute(admin_session, "inspect_research_operator", inspect, "other-project")
+    assert failure.value.status == 404
+    with pytest.raises(PermissionDenied, match="算子版本已移出当前项目"):
+        execute(session, "get_platform_link", {"page": "compute"}, "after-transfer")
+
+
+def test_hermes_adapts_and_retries_task_copies_without_changing_the_release(
+    setup_compute,  # noqa: F811
+    monkeypatch,
+):
+    from django.contrib.auth.models import Permission
+    from apps.agent.hermes_tools import execute
+    from apps.compute.access import permission
+    from apps.compute.models import ComputeTask
+    from apps.compute.packages import ComputeError, checksum
+    from apps.compute.worker import run_task, task_scope
+    from apps.core.storage import app_path
+
+    env = setup_compute
+    owner, project, version = env["owner"], env["project"], env["version"]
+    owner.user_permissions.add(
+        *Permission.objects.filter(
+            codename__in=["use_local_model", "use_data_agent", "query_data"]
+        )
+    )
+    assert not permission(owner, "download_algorithm")
+    AgentPolicy.objects.create(pk=1, value={"operatorEnabled": True})
+    scope = ProjectScope((project.pk,), project.pk, owner.pk)
+    with project_scope(scope):
+        session = HermesSession.objects.create(mode="agent", owner=owner)
+        other_session = HermesSession.objects.create(mode="agent", owner=owner)
+
+    def compute(args, turn_id):
+        return execute(session, "submit_research_compute", args, turn_id)
+
+    def process(receipt):
+        with project_scope(scope):
+            task = ComputeTask.objects.get(pk=receipt["taskId"])
+        with task_scope(task):
+            run_task(task)
+        return execute(
+            session, "get_research_compute", {"taskId": receipt["taskId"]}, "status"
+        )
+
+    def isolated_execute(attempt, package, inputs, results, manifest, heartbeat):
+        source = (package / "main.py").read_text()
+        if "encoding='utf-8-sig'" not in source:
+            raise ComputeError("请按样点表的实际编码读取数据")
+        (results / "summary.csv").write_text("region,value\nA,3\n")
+        heartbeat(True)
+
+    isolation_checks = []
+    monkeypatch.setattr("apps.compute.worker.execute", isolated_execute)
+    monkeypatch.setattr(
+        "apps.compute.runtime.require_copy_isolation",
+        lambda: isolation_checks.append(True),
+    )
+    args = {key: item for key, item in env["body"].items() if key != "idempotencyKey"}
+    original = compute(args, "original")
+    assert process(original)["status"] == "failed"
+    entry = {"file": "main.py"}
+    baseline = execute(
+        session,
+        "inspect_research_operator",
+        {"taskId": original["taskId"], **entry},
+        "inspect",
+    )["source"]
+    before = "pd.read_csv(context.input_path('table'))"
+    after = "pd.read_csv(context.input_path('table'), encoding='utf-8-sig')"
+    assert before in baseline
+    adjusted = {
+        **args,
+        "retryOf": original["taskId"],
+        "operatorEdits": [{**entry, "before": before, "after": after}],
+    }
+    copy = compute(adjusted, "adapt")
+    assert compute(adjusted, "adapt")["taskId"] == copy["taskId"]
+    assert copy["operatorCopy"]["sourceSha256"] == version.checksum
+    assert process(copy)["status"] == "succeeded"
+    assert (
+        after
+        in execute(
+            session,
+            "inspect_research_operator",
+            {"taskId": copy["taskId"], **entry},
+            "inspect-copy",
+        )["source"]
+    )
+    again = compute({**args, "retryOf": copy["taskId"]}, "retry-copy")
+    assert again["operatorCopy"] == copy["operatorCopy"]
+    assert process(again)["status"] == "succeeded"
+    with pytest.raises(ComputeError) as inaccessible:
+        execute(
+            other_session,
+            "submit_research_compute",
+            {**args, "reuseOperatorCopyFrom": copy["taskId"]},
+            "other",
+        )
+    assert inaccessible.value.status == 404
+    assert isolation_checks
+    assert checksum(app_path(version.package_path)) == version.checksum

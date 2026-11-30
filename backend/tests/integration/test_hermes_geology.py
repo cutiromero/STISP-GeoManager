@@ -36,7 +36,6 @@ def prepare_sample(env, tmp_path):
                 "use_local_model",
                 "use_data_agent",
                 "query_data",
-                "download_algorithm",
             ]
         )
     )

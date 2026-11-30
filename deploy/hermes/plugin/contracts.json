@@ -48,7 +48,7 @@
         "retryOf": {
           "type": "string",
           "format": "uuid",
-          "description": "本会话中需要继续适配的任务编号"
+          "description": "本会话中的原计算任务编号。同一算子版本沿用该任务的执行副本。"
         },
         "operatorEdits": {
           "type": "array",
@@ -71,18 +71,26 @@
                 "maxLength": 12000
               }
             },
-            "required": ["file", "before", "after"],
+            "required": [
+              "file",
+              "before",
+              "after"
+            ],
             "additionalProperties": false
           },
-          "description": "把发布包 Python 文件中唯一匹配的 before 文本替换为 after，生成此次执行副本"
+          "description": "在任务副本的 Python 文件中替换唯一匹配的文本片段。"
         },
         "reuseOperatorCopyFrom": {
           "type": "string",
           "format": "uuid",
-          "description": "复用本会话另一任务的 Python 修改，按所选发布包重新匹配该修改"
+          "description": "本会话中的算子副本任务编号，按所选发布包复用其中的修改。"
         }
       },
-      "required": ["versionId", "name", "inputs"],
+      "required": [
+        "versionId",
+        "name",
+        "inputs"
+      ],
       "additionalProperties": false
     }
   },
@@ -103,7 +111,9 @@
           "description": "等待计算到达终态的最长秒数"
         }
       },
-      "required": ["taskId"],
+      "required": [
+        "taskId"
+      ],
       "additionalProperties": false
     }
   },
@@ -132,7 +142,9 @@
           "description": "所选成果对应的计算任务编号"
         }
       },
-      "required": ["outputId"],
+      "required": [
+        "outputId"
+      ],
       "additionalProperties": false
     }
   },
@@ -156,15 +168,35 @@
           "description": "所选成果对应的计算任务编号"
         }
       },
-      "required": ["outputId"],
+      "required": [
+        "outputId"
+      ],
       "additionalProperties": false
     }
   },
   "list_business_flows": {
     "description": "查找当前项目已发布的科研业务流。按名称搜索后，用版本编号读取科研路径。"
   },
+  "search_resources": {
+    "description": "分页检索当前项目的数据资源，返回资料编号、类型和后续分页位置。"
+  },
   "summarize_resource_catalog": {
     "description": "统计当前可用的登记数据和计算成果数量、类型与大小。按关键词和来源筛选。"
+  },
+  "describe_resource": {
+    "description": "读取项目资料的说明、字段、空间范围或计算输入元信息。"
+  },
+  "read_rows": {
+    "description": "按资料编号、字段和筛选条件读取数据样本。"
+  },
+  "summarize_data": {
+    "description": "按字段统计记录数、缺失值和数值分布。"
+  },
+  "aggregate_data": {
+    "description": "按字段分组计算计数、总和、均值、最小值或最大值。"
+  },
+  "search_knowledge": {
+    "description": "检索已审核知识条目和文献片段，返回来源与 citation 引用。"
   },
   "read_knowledge_document": {
     "description": "按知识检索返回的 documentId 分页读取文献原文。用 nextOffset 继续阅读全文。"
@@ -175,12 +207,15 @@
   "get_map_data_profile": {
     "description": "查看地图资源的类别、数量、建议颜色和项目配色规则。矢量可选字段，栅格可选波段。"
   },
+  "list_compute_algorithms": {
+    "description": "按关键词查找当前项目可用的已发布算子及版本。"
+  },
   "get_platform_link": {
     "description": "创建当前项目的地图、数据资源、计算中心、知识库或业务流入口。"
   },
   "inspect_research_operator": {
     "version": 1,
-    "description": "按算子代码或版本读取发布清单，也可按本会话 taskId 查看实际执行的副本。指定文件和行偏移可继续查阅源码。",
+    "description": "按算子代码或版本只读查看发布清单和源码目录。指定文件和行偏移可分页查阅 Python 源码，也可按本会话 taskId 核对实际执行的代码。",
     "inputSchema": {
       "type": "object",
       "properties": {
@@ -255,12 +290,18 @@
                 "maxLength": 160
               }
             },
-            "required": ["issueId", "action"],
+            "required": [
+              "issueId",
+              "action"
+            ],
             "additionalProperties": false
           }
         }
       },
-      "required": ["checkTaskId", "actions"],
+      "required": [
+        "checkTaskId",
+        "actions"
+      ],
       "additionalProperties": false
     }
   }

@@ -16,7 +16,7 @@ from apps.core.permissions import has_feature_perm
 from apps.projects.workspace_snapshots import normalize_workspace_snapshot
 from .map_profiles import cached_profile, map_profile, require_map_read
 from .map_styles import display_style
-from .platform_actions import PAGES
+from .platform_navigation import platform_page_link
 from .resource_discovery import resolve_discoverable_resource
 from .workspace_vector_tiles import schedule_workspace_vector_tiles
 
@@ -145,17 +145,7 @@ def execute_map(run, user, policy, name, args):
     if run.conversation.mode != "agent":
         raise PermissionDenied("平台展示工具仅在科研智能体中开放")
     if name == "get_platform_link":
-        page = args.get("page")
-        if page not in PAGES:
-            raise ValidationError(
-                "page仅支持map/resources/compute/knowledge/business_flows"
-            )
-        result = {
-            "page": page,
-            "title": PAGES[page][0],
-            "projectId": run.project_tag_id,
-            "url": PAGES[page][1] + f"?projectTagId={run.project_tag_id}",
-        }
+        result = platform_page_link(run.project_tag_id, args.get("page"))
         return result, [(None, result)]
     if name == "get_map_data_profile":
         resource = scope_resources(run, user, policy, [args.get("resourceId")])[0]

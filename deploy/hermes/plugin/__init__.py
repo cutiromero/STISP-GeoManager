@@ -118,25 +118,41 @@ def call(name, arguments, *, session_id=None, turn_id=None, **_):
     return json.dumps(result, ensure_ascii=False)
 
 
+def schema_without_descriptions(value):
+    if isinstance(value, list):
+        return [schema_without_descriptions(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            key: schema_without_descriptions(item)
+            for key, item in value.items()
+            if key != "description" or not isinstance(item, str)
+        }
+    return value
+
+
 def register(ctx):
     ctx.register_hook("pre_tool_call", authorize_native_tool)
     path = Path(os.environ["STISP_HERMES_TOOL_CONTRACTS"])
     contracts = json.loads(path.read_text(encoding="utf-8"))["tools"]
     native = Path(__file__).with_name("contracts.json")
-    for name, contract in json.loads(native.read_text(encoding="utf-8")).items():
+    native_contracts = json.loads(native.read_text(encoding="utf-8"))
+    for name, contract in native_contracts.items():
         contracts[name] = {**contracts.get(name, {}), **contract}
     inventory = Path(os.environ["STISP_HERMES_TOOLSETS"])
     for toolset, names in json.loads(inventory.read_text(encoding="utf-8")).items():
         for name in names:
             contract = contracts[name]
             description = contract["description"]
+            schema = contract["inputSchema"]
+            if "inputSchema" not in native_contracts.get(name, {}):
+                schema = schema_without_descriptions(schema)
             ctx.register_tool(
                 name=name,
                 toolset=toolset,
                 schema={
                     "name": name,
                     "description": description,
-                    "parameters": contract["inputSchema"],
+                    "parameters": schema,
                 },
                 handler=partial(call, name),
                 description=description,

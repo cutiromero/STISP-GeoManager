@@ -5,13 +5,15 @@ import {
   DownOutlined,
   FileSearchOutlined,
   GlobalOutlined,
+  LinkOutlined,
   LoadingOutlined,
 } from "@ant-design/icons";
-import { Popover } from "antd";
+import { Button, Popover } from "antd";
 import { useEffect, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 import type { HermesMessage } from "../api/generated";
 import { useComputeText } from "../compute/ui";
+import { platformPageUrl } from "./platformPageLinks";
 import SafeMarkdown from "./SafeMarkdown";
 import {
   object,
@@ -34,6 +36,7 @@ const operations: Record<string, [string, string]> = {
   get_map_data_profile: ["查看地图资料", "Inspected map data"],
   get_platform_link: ["生成平台入口", "Created a platform link"],
   list_compute_algorithms: ["查找算子", "Searched operators"],
+  inspect_research_operator: ["查看算子源码", "Inspected operator source"],
   submit_research_compute: ["提交算子", "Submitted an operator"],
   get_research_compute: ["查询计算进度", "Checked compute progress"],
   read_research_output: ["读取计算成果", "Read compute output"],
@@ -353,35 +356,56 @@ export function HermesResultLinks({
 }) {
   const ui = useComputeText();
   const links = new Map<string, string>();
+  const pages = new Map<string, string>();
+  const projectId = Number(project);
   for (const message of messages) {
     if (message.role !== "tool") continue;
     const content = toolPayload(message.content);
-    const compute = message.tool_name === "submit_research_compute";
-    const identity = compute
-      ? content.taskId
-      : message.tool_name === "start_business_flow"
-        ? content.workflowId
-        : undefined;
+    if (message.tool_name === "get_platform_link") {
+      const { page, projectId: scope, title } = content;
+      const to = scope === projectId ? platformPageUrl(page, projectId) : null;
+      if (to && typeof title === "string") pages.set(to, title);
+      continue;
+    }
+    if (message.tool_name !== "submit_research_compute") continue;
+    const identity = content.taskId;
     if (typeof identity !== "string" || !/^[0-9a-f-]{36}$/.test(identity))
       continue;
     const query = new URLSearchParams({
-      [compute ? "task" : "run"]: identity,
+      task: identity,
       projectTagId: project,
     });
-    links.set(
-      `${compute ? "/compute" : "/business-flows"}?${query}`,
-      compute
-        ? ui("查看计算任务", "View compute task")
-        : ui("查看业务流运行", "View workflow run"),
-    );
+    links.set(`/compute?${query}`, ui("查看计算任务", "View compute task"));
   }
-  return links.size ? (
-    <div className="hermes-result-links">
-      {[...links].map(([to, label]) => (
-        <Link key={to} to={to}>
-          {label}
-        </Link>
-      ))}
-    </div>
-  ) : null;
+  return (
+    <>
+      {links.size > 0 && (
+        <div className="hermes-result-links">
+          {[...links].map(([to, label]) => (
+            <Link key={to} to={to}>
+              {label}
+            </Link>
+          ))}
+        </div>
+      )}
+      {pages.size > 0 && (
+        <div
+          className="hermes-result-links"
+          aria-label={ui("平台入口", "Platform links")}
+        >
+          {[...pages].map(([to, label]) => (
+            <Button
+              key={to}
+              href={to}
+              target="_blank"
+              rel="noopener"
+              icon={<LinkOutlined aria-hidden />}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      )}
+    </>
+  );
 }

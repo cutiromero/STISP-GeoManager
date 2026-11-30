@@ -19,7 +19,7 @@ from .hermes_tools import TOOLS, project_tools, reauthorize_transcript
 from .models import HermesSession
 from .policy import allowed, policy, require_access
 from .run_stream import StreamDenied, live_browser_user
-from .views import ApiProblem, body, endpoint
+from .http import ApiProblem, body, endpoint
 
 TERMINAL = {"completed", "failed", "cancelled", "interrupted"}
 SESSION_MODES = ("chat", "agent")
@@ -39,12 +39,6 @@ WEB_ENDPOINTS = {
     "/api/sessions/{session_id}",
     "/api/sessions/{session_id}/messages",
 }
-
-RESEARCH_CONTEXT = (
-    "你是时空智能服务平台的科研智能体。使用用户的语言。"
-    "按需使用项目资料、知识、算子与科研技能。"
-    "用户选择科研业务流时，查阅 research-workflow 技能。"
-)
 
 
 def browser(methods):
@@ -267,7 +261,6 @@ def runs(request):
             "input": prompt,
             "session_id": session_id,
             **({"model_options": {"reasoning_effort": effort}} if effort else {}),
-            **({"instructions": RESEARCH_CONTEXT} if session.mode == "agent" else {}),
         },
         headers={"Idempotency-Key": upstream_key},
     )
