@@ -23,8 +23,8 @@
   gap: 5px;
 }
 .business-flow-launch-panel > header small {
-  font-size: 11px;
-  color: #84939b;
+  font-size: 12px;
+  color: #526974;
 }
 .business-flow-launch-panel > header strong {
   font-size: 21px;
@@ -84,14 +84,19 @@
   align-items: center;
 }
 .business-flow-launch-field > small {
-  color: #8a969e;
-  font-size: 12px;
+  color: #526974;
+  font-size: 13px;
   line-height: 1.7;
   font-weight: 400;
 }
 .business-flow-launch-field .ant-select {
   width: 100%;
   min-width: 0;
+}
+.business-flow-launch-field
+  .ant-select:not(.ant-select-disabled)
+  .ant-select-placeholder {
+  color: #526974;
 }
 .business-flow-launch-field textarea.ant-input {
   padding: 12px;
@@ -133,22 +138,37 @@
   font-size: 13px;
 }
 .business-flow-launch-note {
-  font-size: 12px;
-  color: #84939b;
+  font-size: 13px;
+  color: #526974;
   line-height: 1.7;
   margin: 9px 0 25px;
 }
 .business-flow-launch-note.is-required {
-  color: #aa8145;
+  color: #7a552b;
   margin-bottom: 0;
 }
 .business-flow-launch-inputs {
-  margin-top: 26px;
+  margin-top: 22px;
 }
-.business-flow-launch-inputs h3 {
-  font-size: 14px;
+.business-flow-launch-inputs h3,
+.business-flow-launch-settings h3 {
+  font-size: 15px;
   margin: 0 0 18px;
   color: #304b58;
+}
+.business-flow-launch-inputs > h3:has(+ .business-flow-input-search-hint) {
+  margin-bottom: 6px;
+}
+.business-flow-input-search-hint {
+  margin: 0 0 12px;
+  color: #526974;
+  font-size: 13px;
+  line-height: 1.55;
+}
+.business-flow-launch-settings {
+  margin: 24px 0 16px;
+  padding-top: 16px;
+  border-top: 1px solid #e8edef;
 }
 .flow-launch-outline {
   border-left: 1px solid #e8edef;
@@ -166,9 +186,9 @@
   color: #526a76;
 }
 .flow-launch-outline summary > span {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 400;
-  color: #96a1a7;
+  color: #526974;
 }
 .flow-launch-outline ol {
   list-style: none;
@@ -224,8 +244,8 @@
   align-items: center;
 }
 .flow-launch-outline > p {
-  font-size: 11px;
-  color: #96a1a7;
+  font-size: 12px;
+  color: #526974;
   line-height: 1.8;
   border-top: 1px solid #e8edef;
   padding-top: 16px;
@@ -242,7 +262,11 @@
   flex: 1;
   min-width: 0;
   font-size: 12px;
-  color: #83949b;
+  color: #526974;
+  line-height: 1.5;
+}
+.business-flow-launch-panel > footer > .is-required {
+  color: #7a552b;
 }
 .business-flow-launch-panel > footer .ant-btn {
   height: 32px;
@@ -251,8 +275,6 @@
 }
 .business-flow-launch-panel > footer .ant-btn-primary {
   border-radius: 7px;
-  background: #3e7484;
-  box-shadow: none;
 }
 .agent-main.is-preparing-flow > .business-flow-launch-panel {
   flex: 1;
@@ -332,13 +354,13 @@
   gap: 12px;
 }
 .flow-materials-heading strong {
-  font-size: 14px;
+  font-size: 15px;
   color: #304b58;
   font-weight: 600;
 }
 .flow-materials-heading span {
   font-size: 12px;
-  color: #8d9aa2;
+  color: #526974;
 }
 .flow-materials-tools {
   margin-bottom: 14px;
@@ -353,8 +375,8 @@
   display: grid;
   grid-template-columns: 28px minmax(0, 1fr) 168px 28px;
   gap: 11px;
-  color: #97a2a9;
-  font-size: 11px;
+  color: #526974;
+  font-size: 12px;
   padding: 10px 0;
 }
 .flow-materials-columns > span:first-child {
@@ -394,8 +416,8 @@
 .flow-materials-file-meta {
   display: block;
   margin-top: 3px;
-  font-size: 11px;
-  color: #97a2a9;
+  font-size: 12px;
+  color: #526974;
 }
 .flow-materials-row > label {
   display: grid;
@@ -416,8 +438,8 @@
   color: #c16858;
 }
 .flow-materials-footnote {
-  color: #8f9ca4;
-  font-size: 11px;
+  color: #526974;
+  font-size: 12px;
   line-height: 1.8;
   margin: 16px 0 20px;
 }

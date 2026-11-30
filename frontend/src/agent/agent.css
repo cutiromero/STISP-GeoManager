@@ -386,7 +386,7 @@
     0 1px 3px #33587508;
 }
 .agent-composer:focus-within {
-  border-color: #90b4c0;
+  border-color: #52798a;
 }
 .agent-composer-content {
   display: flex;
@@ -450,12 +450,27 @@
   line-height: 1.8;
   font-size: 15px;
 }
+.agent-input-row textarea.ant-input:not(:disabled)::placeholder {
+  color: #526974;
+  opacity: 1;
+}
 .agent-composer-footer {
   display: flex;
   flex-shrink: 0;
   align-items: flex-end;
   gap: 10px;
   margin-top: 4px;
+}
+.agent-composer-keyboard-hint {
+  align-self: center;
+  font-size: 12px;
+  line-height: 1.45;
+  color: #526974;
+}
+@media (max-width: 760px), (pointer: coarse) {
+  .agent-composer-keyboard-hint {
+    display: none;
+  }
 }
 .agent-composer-tools {
   display: flex;

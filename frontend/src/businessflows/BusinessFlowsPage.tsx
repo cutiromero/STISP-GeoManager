@@ -331,6 +331,8 @@ export default function BusinessFlowsPage() {
   const humanCount =
     spec?.nodes.filter((item) => item.review.human || item.kind === "human")
       .length ?? 0;
+  const requiredInputs =
+    spec?.inputRequirements.filter((input) => input.required) ?? [];
   const choose = (id: number) => {
     setSearchParams({
       flow: String(id),
@@ -631,11 +633,11 @@ export default function BusinessFlowsPage() {
                     />
                     <Button
                       type="primary"
-                      className="business-flow-launch"
+                      className="business-flow-primary-action"
                       disabled={!canStart}
                       onClick={launch}
                     >
-                      {ui("开始业务流", "Start flow")}
+                      {ui("配置任务", "Configure task")}
                     </Button>
                     {detail.canManage && (
                       <Button onClick={() => setEditor("version")}>
@@ -652,6 +654,27 @@ export default function BusinessFlowsPage() {
                 <h2>{detail.flow.name}</h2>
                 <p className="business-flow-description">
                   {detail.flow.description}
+                </p>
+                <p className="business-flow-input-summary">
+                  <DatabaseOutlined aria-hidden="true" />
+                  {requiredInputs.length > 0 ? (
+                    <span>
+                      <strong>{ui("必需资料", "Required inputs")}</strong>{" "}
+                      {requiredInputs
+                        .slice(0, 3)
+                        .map((input) => input.label)
+                        .join(ui("、", ", "))}
+                      {requiredInputs.length > 3 &&
+                        ui(
+                          `等 ${requiredInputs.length} 类`,
+                          ` and ${requiredInputs.length - 3} more`,
+                        )}
+                    </span>
+                  ) : (
+                    <span>
+                      {ui("没有固定必需资料", "No fixed required inputs")}
+                    </span>
+                  )}
                 </p>
                 <div className="business-flow-facts">
                   <span>
@@ -682,11 +705,6 @@ export default function BusinessFlowsPage() {
                         )
                       : ui("无需人工确认", "No human approval required")}
                   </span>
-                  <span>
-                    <DatabaseOutlined />
-                    {spec.inputRequirements.length}
-                    {ui(" 类输入资料", " input roles")}
-                  </span>
                 </div>
               </header>
               <div className="business-flow-main-body">
@@ -705,8 +723,8 @@ export default function BusinessFlowsPage() {
                   <h3>{ui("流程全貌", "Workflow at a glance")}</h3>
                   <p>
                     {ui(
-                      "选择节点查看职责与审核边界",
-                      "Select a node for responsibilities and review rules",
+                      "点选节点，查看任务、资料和审核要求。",
+                      "Select a step to see its task, inputs, and review requirements.",
                     )}
                   </p>
                 </div>
@@ -816,8 +834,9 @@ export default function BusinessFlowsPage() {
                     />
                     <Button
                       type="primary"
+                      className="business-flow-primary-action"
                       icon={<RightOutlined />}
-                      aria-label={ui("开始任务", "Start task")}
+                      aria-label={ui("继续配置", "Continue setup")}
                       disabled={!canStart}
                       title={
                         !canStart
@@ -829,13 +848,13 @@ export default function BusinessFlowsPage() {
                       }
                       onClick={launch}
                     >
-                      {ui("开始任务", "Start task")}
+                      {ui("继续配置", "Continue setup")}
                     </Button>
                   </div>
                   <p>
                     {ui(
-                      "选择资料和执行设置后开始任务，可在流程中查看进度和待确认事项。",
-                      "Choose data and execution settings, then follow progress and pending decisions in the flow.",
+                      "下一步选择资料并确认设置。",
+                      "Next, choose the inputs and review the settings.",
                     )}
                   </p>
                 </section>

@@ -352,6 +352,8 @@ function AgentWorkspace({ runtimeSwitch }: { runtimeSwitch?: ReactNode }) {
   const sidebarTitle =
     sidebarWorkflow?.goal ?? sidebarRun?.researchIntent?.goal;
   const canUse = mode === "agent" ? bootstrap?.canAgent : bootstrap?.canChat;
+  const showComposerKeyboardHint =
+    canUse && !current?.archived && !running && !waitingRun && !businessBlocked;
   const models = (bootstrap?.models ?? []).filter(
     (m) => mode === "chat" || m.allowAgent,
   );
@@ -1888,7 +1890,9 @@ function AgentWorkspace({ runtimeSwitch }: { runtimeSwitch?: ReactNode }) {
               aria-describedby={
                 waitingRun?.interaction?.status === "pending"
                   ? "agent-answer-target"
-                  : undefined
+                  : showComposerKeyboardHint
+                    ? "agent-message-keyboard-help"
+                    : undefined
               }
               value={prompt}
               onChange={(e) => setPrompt(e.target.value)}
@@ -1906,10 +1910,7 @@ function AgentWorkspace({ runtimeSwitch }: { runtimeSwitch?: ReactNode }) {
                         "可直接补充回答，或在上方问题卡中选择并继续",
                         "Answer here, or use the question card above",
                       )
-                    : ui(
-                        "输入问题，Enter 发送，Shift+Enter 换行",
-                        "Ask a question. Enter to send, Shift+Enter for a new line",
-                      )
+                    : ui("输入问题或任务", "Enter a question or task")
               }
               onKeyDown={(e) => {
                 if (
@@ -1972,6 +1973,17 @@ function AgentWorkspace({ runtimeSwitch }: { runtimeSwitch?: ReactNode }) {
                 />
               )}
             </div>
+            {showComposerKeyboardHint && (
+              <span
+                id="agent-message-keyboard-help"
+                className="agent-composer-keyboard-hint"
+              >
+                {ui(
+                  "Enter 发送 · Shift+Enter 换行",
+                  "Enter to send · Shift+Enter for a new line",
+                )}
+              </span>
+            )}
             {running ? (
               <Button
                 className="agent-send-button"

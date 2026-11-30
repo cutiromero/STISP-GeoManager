@@ -174,26 +174,39 @@
 .business-flow-description {
   max-width: 760px;
   margin: 0;
-  line-height: 1.9;
-  color: #718890;
-  font-size: 13px;
+  line-height: 1.75;
+  color: #526974;
+  font-size: 14px;
   white-space: pre-wrap;
+}
+.business-flow-input-summary {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  margin: 14px 0 0;
+  color: #3b5863;
+  font-size: 13px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.business-flow-input-summary strong {
+  font-weight: 600;
 }
 .business-flow-facts {
   display: flex;
   flex-wrap: wrap;
   gap: 12px 24px;
-  margin-top: 20px;
+  margin-top: 14px;
 }
 .business-flow-facts > span {
   display: inline-flex;
   gap: 6px;
   align-items: center;
-  color: #6f8992;
+  color: #526974;
   font-size: 12px;
 }
 .business-flow-facts .is-human {
-  color: #a7804f;
+  color: #7a552b;
 }
 .business-flow-main-body {
   padding: 28px 32px 30px;
@@ -207,14 +220,15 @@
 }
 .business-flow-section-heading h3 {
   margin: 0;
-  color: #36545f;
-  font-size: 14px;
+  color: #304b58;
+  font-size: 15px;
   font-weight: 600;
 }
 .business-flow-section-heading p {
   margin: 0;
-  color: #96a3a6;
-  font-size: 12px;
+  color: #526974;
+  font-size: 13px;
+  line-height: 1.55;
 }
 .business-flow-overview-grid {
   display: grid;
@@ -369,8 +383,8 @@
 }
 .business-flow-start p {
   margin: 8px 0 0;
-  color: #8b9da4;
-  font-size: 12px;
+  color: #526974;
+  font-size: 13px;
   line-height: 1.7;
 }
 .business-flow-start .ant-btn-primary {
@@ -379,8 +393,6 @@
   padding-inline: 20px;
   flex-shrink: 0;
   border-radius: 9px;
-  background: #497b85;
-  box-shadow: none;
 }
 .business-flow-loading,
 .business-flow-empty-state {
@@ -606,10 +618,26 @@
   min-width: 0;
 }
 
-.business-flow-main-header .business-flow-launch.ant-btn-primary {
-  background: #497b85;
+.business-flow-main-header .business-flow-primary-action {
   border-radius: 8px;
+}
+.business-flow-primary-action.ant-btn-primary {
   box-shadow: none;
+
+  &:not(:disabled) {
+    background: #3e7484;
+    color: #fff;
+  }
+
+  &:not(:disabled):hover {
+    background: #315e6f;
+  }
+
+  &:disabled {
+    background: #eef2f3;
+    border-color: #dbe4e8;
+    color: #526974;
+  }
 }
 
 .business-flow-activity {

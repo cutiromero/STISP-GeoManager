@@ -1300,10 +1300,10 @@ function Thread({
             <Input.TextArea
               id="agent-message-input"
               aria-label={ui("输入消息", "Message")}
-              placeholder={ui(
-                "输入问题，Enter 发送，Shift+Enter 换行",
-                "Ask a question. Enter to send, Shift+Enter for a new line",
-              )}
+              aria-describedby={
+                busy ? undefined : "agent-message-keyboard-help"
+              }
+              placeholder={ui("输入问题或任务", "Enter a question or task")}
               value={prompt}
               style={{ height: layout.input, resize: "none" }}
               maxLength={12000}
@@ -1382,6 +1382,17 @@ function Thread({
                 </Dropdown>
               )}
             </div>
+            {!busy && (
+              <span
+                id="agent-message-keyboard-help"
+                className="agent-composer-keyboard-hint"
+              >
+                {ui(
+                  "Enter 发送 · Shift+Enter 换行",
+                  "Enter to send · Shift+Enter for a new line",
+                )}
+              </span>
+            )}
             {busy && runId ? (
               <Button
                 className="agent-send-button"

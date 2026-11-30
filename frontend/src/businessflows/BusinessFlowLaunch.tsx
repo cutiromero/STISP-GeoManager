@@ -671,86 +671,6 @@ export default function BusinessFlowLaunch({
                     autoSize={{ minRows: 2, maxRows: 5 }}
                   />
                 </label>
-                {
-                  <SettingsTag className="business-flow-launch-settings">
-                    {(presentation === "task" || glacierPilot) && (
-                      <summary>{ui("高级设置", "Advanced settings")}</summary>
-                    )}
-                    <div className="business-flow-launch-roles">
-                      <span>
-                        <RobotOutlined />
-                        {ui("任务执行", "Executor")}
-                          <strong>
-                            {modelOptions.find(
-                              (option) => option.value === model,
-                            )?.label ||
-                              model ||
-                              ui("尚未选择模型", "No model selected")}
-                          </strong>
-                      </span>
-                      {needsReview && (
-                        <label>
-                          <AuditOutlined />
-                          {ui("结果审核", "Independent reviewer")}
-                          <Select
-                            aria-label={ui("审核模型", "Reviewer model")}
-                            value={reviewerModel || undefined}
-                            options={
-                              modelOptions.length
-                                ? modelOptions
-                                : model
-                                  ? [
-                                      {
-                                        value: model,
-                                        label: model,
-                                        disabled: false,
-                                      },
-                                    ]
-                                  : []
-                            }
-                            disabled={busy}
-                            onChange={setReviewer}
-                          />
-                        </label>
-                      )}
-                    </div>
-                    {thinkingAvailable && (
-                      <ReasoningEffortControl
-                        value={effort}
-                        overridden={effort !== "medium"}
-                        disabled={busy}
-                        onChange={(value) => {
-                          const selected = value ?? "medium";
-                          setEffort(selected);
-                          onReasoningEffortChange?.(selected);
-                        }}
-                      />
-                    )}
-                    {bootstrap?.budgets?.enabled && (
-                      <div>
-                        <TaskBudgetControl
-                          canManage={bootstrap.canManage}
-                          options={bootstrap.budgets}
-                          profile={budgetProfile}
-                          output={outputTokens}
-                          serviceWindow={budgetWindow}
-                          disabled={busy}
-                          onProfile={(value) => {
-                            setBudgetProfile(value);
-                            setOutputTokens(undefined);
-                          }}
-                          onOutput={setOutputTokens}
-                        />
-                        <p className="business-flow-launch-note">
-                          {ui(
-                            "额度受所用模型窗口限制，每次请求分别计量；思考强度沿用上方所选档位。",
-                            "Model windows bound this budget, counted per request. Thinking effort follows the selection above.",
-                          )}
-                        </p>
-                      </div>
-                    )}
-                  </SettingsTag>
-                }
                 {unassigned > 0 && missing.length === 0 && !uploading && (
                   <Alert
                     type="warning"
@@ -813,6 +733,12 @@ export default function BusinessFlowLaunch({
                 ) : version.definition.inputRequirements.length ? (
                   <div className="business-flow-launch-inputs">
                     <h3>{ui("任务资料", "Task data")}</h3>
+                    <p className="business-flow-input-search-hint">
+                      {ui(
+                        "可按名称或说明搜索，多个关键词用空格分隔。",
+                        "Search by name or description. Separate terms with spaces.",
+                      )}
+                    </p>
                     <Segmented<AgentResourceSource>
                       aria-label={ui("资料来源", "Data source")}
                       value={resourceSource}
@@ -889,8 +815,8 @@ export default function BusinessFlowLaunch({
                             openCandidates(input.key, open)
                           }
                           placeholder={ui(
-                            "搜索资料名称或说明，空格分隔多个关键词",
-                            "Search names or descriptions; separate required terms with spaces",
+                            "输入资料名称或说明",
+                            "Enter a name or description",
                           )}
                           options={resources.map((resource) => ({
                             value: resource.id,
@@ -988,6 +914,86 @@ export default function BusinessFlowLaunch({
                     {missing.map((input) => input.label).join("、")}
                   </p>
                 )}
+                <SettingsTag className="business-flow-launch-settings">
+                  {presentation === "task" || glacierPilot ? (
+                    <summary>{ui("高级设置", "Advanced settings")}</summary>
+                  ) : (
+                    <h3>{ui("执行设置", "Execution settings")}</h3>
+                  )}
+                  <div className="business-flow-launch-roles">
+                    <span>
+                      <RobotOutlined />
+                      {ui("任务执行", "Executor")}
+                        <strong>
+                          {modelOptions.find(
+                            (option) => option.value === model,
+                          )?.label ||
+                            model ||
+                            ui("尚未选择模型", "No model selected")}
+                        </strong>
+                    </span>
+                    {needsReview && (
+                      <label>
+                        <AuditOutlined />
+                        {ui("结果审核", "Independent reviewer")}
+                        <Select
+                          aria-label={ui("审核模型", "Reviewer model")}
+                          value={reviewerModel || undefined}
+                          options={
+                            modelOptions.length
+                              ? modelOptions
+                              : model
+                                ? [
+                                    {
+                                      value: model,
+                                      label: model,
+                                      disabled: false,
+                                    },
+                                  ]
+                                : []
+                          }
+                          disabled={busy}
+                          onChange={setReviewer}
+                        />
+                      </label>
+                    )}
+                  </div>
+                  {thinkingAvailable && (
+                    <ReasoningEffortControl
+                      value={effort}
+                      overridden={effort !== "medium"}
+                      disabled={busy}
+                      onChange={(value) => {
+                        const selected = value ?? "medium";
+                        setEffort(selected);
+                        onReasoningEffortChange?.(selected);
+                      }}
+                    />
+                  )}
+                  {bootstrap?.budgets?.enabled && (
+                    <div>
+                      <TaskBudgetControl
+                        canManage={bootstrap.canManage}
+                        options={bootstrap.budgets}
+                        profile={budgetProfile}
+                        output={outputTokens}
+                        serviceWindow={budgetWindow}
+                        disabled={busy}
+                        onProfile={(value) => {
+                          setBudgetProfile(value);
+                          setOutputTokens(undefined);
+                        }}
+                        onOutput={setOutputTokens}
+                      />
+                      <p className="business-flow-launch-note">
+                        {ui(
+                          "额度受所用模型窗口限制，每次请求分别计量；思考强度沿用上方所选档位。",
+                          "Model windows bound this budget, counted per request. Thinking effort follows the selection above.",
+                        )}
+                      </p>
+                    </div>
+                  )}
+                </SettingsTag>
                 {!bootstrap?.workerOnline && (
                   <Alert
                     type="info"
@@ -1050,17 +1056,24 @@ export default function BusinessFlowLaunch({
             </div>
           </div>
           <footer>
-            <span>
-              {ui(
-                uploading
-                  ? "正在准备资料…"
-                  : isLegacy
-                    ? `已选 ${materialCount} 份资料`
-                    : `已绑定 ${Object.keys(inputs).length} 份资料`,
-                uploading
-                  ? "Preparing data…"
-                  : `${isLegacy ? materialCount : Object.keys(inputs).length} data sources selected`,
-              )}
+            <span
+              className={
+                missing.length && !uploading ? "is-required" : undefined
+              }
+            >
+              {uploading
+                ? ui("正在准备资料…", "Preparing data…")
+                : missing.length
+                  ? ui(
+                      `还需补齐 ${missing.length} 类必需资料`,
+                      `Required inputs missing: ${missing.length}`,
+                    )
+                  : ui(
+                      isLegacy
+                        ? `已选 ${materialCount} 份资料`
+                        : `已绑定 ${Object.keys(inputs).length} 份资料`,
+                      `Data sources selected: ${isLegacy ? materialCount : Object.keys(inputs).length}`,
+                    )}
             </span>
             <Button
               disabled={busy}
@@ -1070,13 +1083,14 @@ export default function BusinessFlowLaunch({
             </Button>
             <Button
               type="primary"
+              className="business-flow-primary-action"
               icon={<PlayCircleOutlined />}
               aria-label={ui("开始业务流", "Start business flow")}
               disabled={!canStart}
               loading={busy}
               onClick={() => void start()}
             >
-              {ui("开始业务流", "Start flow")}
+              {ui("开始业务流", "Start business flow")}
             </Button>
           </footer>
         </>

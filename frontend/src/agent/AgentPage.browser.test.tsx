@@ -695,10 +695,10 @@ it.each([
     for (let step = 0; step < index; step++)
       fireEvent.keyDown(slider, { key: "ArrowRight", keyCode: 39 });
     fireEvent.click(control);
-    fireEvent.change(
-      screen.getByPlaceholderText("输入问题，Enter 发送，Shift+Enter 换行"),
-      { target: { value: "核对思考档位" } },
-    );
+    const input = screen.getByRole("textbox", { name: "输入消息" });
+    expect(input).toHaveAttribute("placeholder", "输入问题或任务");
+    fireEvent.change(input, { target: { value: "核对思考档位" } });
+    expect(input).toHaveAccessibleDescription("Enter 发送 · Shift+Enter 换行");
     fireEvent.click(screen.getByRole("button", { name: /发送/ }));
     await waitFor(() =>
       expect(agentApi.submit).toHaveBeenCalledWith(
@@ -1007,10 +1007,9 @@ it.each(["chat", "workbench"])(
     const box = container.querySelector<HTMLDivElement>(".agent-messages")!;
     box.scrollTop = 0;
     expect(box.scrollHeight).toBeGreaterThan(box.clientHeight + 250);
-    fireEvent.change(
-      screen.getByPlaceholderText("输入问题，Enter 发送，Shift+Enter 换行"),
-      { target: { value: "最新问题" } },
-    );
+    fireEvent.change(screen.getByRole("textbox", { name: "输入消息" }), {
+      target: { value: "最新问题" },
+    });
     fireEvent.click(screen.getByRole("button", { name: /发送/ }));
     await waitFor(() =>
       expect(
@@ -1221,10 +1220,9 @@ it("retains a single workspace for a chat-only account without granting agent ac
   expect(
     await screen.findByRole("button", { name: "调整思考强度" }),
   ).toBeVisible();
-  fireEvent.change(
-    screen.getByPlaceholderText("输入问题，Enter 发送，Shift+Enter 换行"),
-    { target: { value: "推理问题" } },
-  );
+  fireEvent.change(screen.getByRole("textbox", { name: "输入消息" }), {
+    target: { value: "推理问题" },
+  });
   fireEvent.click(screen.getByRole("button", { name: /发送/ }));
   await waitFor(() =>
     expect(agentApi.submit).toHaveBeenCalledWith(

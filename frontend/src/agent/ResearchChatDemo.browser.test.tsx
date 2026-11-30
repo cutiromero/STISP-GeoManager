@@ -470,10 +470,9 @@ it("parses a normal chat reply as an answer to the active clarification", async 
   );
   show();
   await screen.findByLabelText("科研任务");
-  fireEvent.change(
-    screen.getByPlaceholderText("输入问题，Enter 发送，Shift+Enter 换行"),
-    { target: { value: "按实际变化和观测排序" } },
-  );
+  fireEvent.change(screen.getByRole("textbox", { name: "输入消息" }), {
+    target: { value: "按实际变化和观测排序" },
+  });
   fireEvent.click(screen.getByRole("button", { name: /发送/ }));
   await waitFor(() =>
     expect(agentApi.updateResearchIntent).toHaveBeenCalledWith(101, {

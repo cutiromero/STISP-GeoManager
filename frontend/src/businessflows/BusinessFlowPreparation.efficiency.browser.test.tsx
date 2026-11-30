@@ -290,6 +290,12 @@ it.each([
     await waitFor(() => expect(start).toBeEnabled());
     const panel = screen.getByRole("region", { name: "业务流启动准备" });
     expect(panel.querySelectorAll(".flow-materials-row")).toHaveLength(7);
+    const materials = panel.querySelector(".flow-materials-list")!;
+    const settings = panel.querySelector(".business-flow-launch-settings")!;
+    expect(
+      materials.compareDocumentPosition(settings) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(panel.querySelectorAll(".agent-demo-form")).toHaveLength(0);
     expect(
       screen.queryByRole("button", { name: "发送", exact: true }),

@@ -194,6 +194,8 @@ it("uses the platform workspace and composer with native Hermes sessions and an 
     </App>,
   );
   const message = await screen.findByRole("textbox", { name: "输入消息" });
+  expect(message).toHaveAttribute("placeholder", "输入问题或任务");
+  expect(message).toHaveAccessibleDescription("Enter 发送 · Shift+Enter 换行");
   expect(
     container.querySelector(".agent-main .agent-composer")?.contains(message),
   ).toBe(true);

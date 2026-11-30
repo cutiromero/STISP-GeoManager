@@ -115,7 +115,7 @@ it("keeps the diagram and goal after a transient refresh, and clears them after 
     screen.queryByRole("heading", { name: geologyFlow.name }),
   ).not.toBeInTheDocument();
   expect(
-    screen.queryByRole("button", { name: "开始业务流", exact: true }),
+    screen.queryByRole("button", { name: "配置任务", exact: true }),
   ).not.toBeInTheDocument();
 });
 beforeEach(() => {
@@ -164,13 +164,16 @@ it("queries each normalized search once and does not reread selected detail on s
 
 it("launches the selected published version with a task goal and no premature execution", async () => {
   const start = vi.spyOn(businessFlowsApi, "start");
-  show();
+  const { container } = show();
   await screen.findByRole("heading", { name: geologyFlow.name });
+  const summary = container.querySelector(".business-flow-input-summary");
+  expect(summary).toHaveTextContent("必需资料");
+  expect(summary).toHaveTextContent("岩性资料");
   fireEvent.change(
     screen.getByRole("textbox", { name: "这次希望完成什么任务" }),
     { target: { value: "分析本次研究区的地质资料" } },
   );
-  fireEvent.click(screen.getByRole("button", { name: "开始任务" }));
+  fireEvent.click(screen.getByRole("button", { name: "继续配置" }));
   const navigation = JSON.parse(screen.getByLabelText("当前导航").textContent!);
   expect(navigation.path).toBe("/agent/workbench");
   expect(navigation.state.businessFlowLaunch).toEqual({
@@ -214,7 +217,7 @@ it("opens the Manans monitoring-shaped flow in the Agent workbench", async () =>
   vi.mocked(businessFlowsApi.detail).mockResolvedValue({ ...researchDetail, flow, version, versions: [version] });
   show();
   await screen.findByRole("heading", { name: flow.name });
-  fireEvent.click(screen.getByRole("button", { name: "开始任务" }));
+  fireEvent.click(screen.getByRole("button", { name: "继续配置" }));
   const location = JSON.parse(screen.getByLabelText("当前导航").textContent!);
   expect(location.path).toBe("/agent/workbench");
   expect(location.state.businessFlowLaunch.versionId).toBe(version.id);
@@ -486,7 +489,7 @@ it.each([
         await screen.findByRole("heading", { name: researchFlow.name });
         await waitFor(() => expect(dialog).not.toBeVisible());
       }
-      const action = screen.getByRole("button", { name: "开始任务" });
+      const action = screen.getByRole("button", { name: "继续配置" });
       action.scrollIntoView({ block: "center" });
       await waitFor(() =>
         expect(action.getBoundingClientRect().right).toBeLessThanOrEqual(width),
@@ -844,7 +847,7 @@ it("shows shared availability and keeps shared definitions readonly in a private
     screen.queryByRole("button", { name: "编辑业务流" }),
   ).not.toBeInTheDocument();
   fireEvent.click(
-    screen.getByRole("button", { name: "开始业务流", exact: true }),
+    screen.getByRole("button", { name: "配置任务", exact: true }),
   );
   const location = JSON.parse(screen.getByLabelText("当前导航").textContent!);
   expect(location.search).toContain("projectTagId=3");
