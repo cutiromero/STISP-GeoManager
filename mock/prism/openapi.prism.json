@@ -9805,7 +9805,7 @@
                       "$ref": "#/components/schemas/AdminWorkspaceScene"
                     },
                     {
-                      "$ref": "#/components/schemas/DetailResponse"
+                      "$ref": "#/components/schemas/WorkspaceDeletionResponse"
                     }
                   ]
                 },
@@ -11105,7 +11105,7 @@
                       "$ref": "#/components/schemas/WorkspaceScene"
                     },
                     {
-                      "$ref": "#/components/schemas/DetailResponse"
+                      "$ref": "#/components/schemas/WorkspaceDeletionResponse"
                     }
                   ]
                 },
@@ -13048,7 +13048,7 @@
           "专题制图"
         ],
         "summary": "获取出图稿详情",
-        "description": "所属用户和管理员返回当前草稿及全部版本；发布范围内的普通用户只返回当前正式发布版本及对应版式。需要 `catalog.view_mapcomposition`。 公开项目提供公开读取；私有项目仍需登录且获配对应标签。草稿与未发布附件受状态及管理权限约束。",
+        "description": "所属用户和管理员返回当前草稿及全部版本。详情对有权编辑且通过底层资源授权校验的用户返回专题编辑快照，优先取最近生成版本，初稿取创建时保存的工程快照。发布范围内的普通用户返回可读版本及对应版式。需要 `catalog.view_mapcomposition`。公开项目提供公开读取；私有项目仍需登录且获配对应标签。",
         "operationId": "getMapComposition",
         "security": [],
         "parameters": [
@@ -48187,6 +48187,21 @@
           }
         }
       },
+      "WorkspaceDeletionResponse": {
+        "type": "object",
+        "required": [
+          "detail"
+        ],
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "retainedForTopics": {
+            "type": "boolean",
+            "description": "存在关联专题时停用工程并保留引用，此值为 true。"
+          }
+        }
+      },
       "WorkspaceSceneUpdateRequest": {
         "type": "object",
         "properties": {
@@ -48375,6 +48390,22 @@
           "projectName": {
             "type": "string",
             "description": "来源工程名称"
+          },
+          "sourceProjectStatus": {
+            "type": "string",
+            "enum": [
+              "active",
+              "inactive"
+            ],
+            "description": "来源工程当前状态。停用后仍保留既有专题与版本。"
+          },
+          "editingWorkspaceSnapshot": {
+            "$ref": "#/components/schemas/WorkspaceSceneSnapshot",
+            "description": "仅详情返回。用于专题编辑的图层快照，用户需具备专题编辑与快照资源读取权限。"
+          },
+          "editingWorkspaceError": {
+            "type": "string",
+            "description": "详情中专题编辑快照不可读取时的原因。"
           },
           "name": {
             "type": "string",

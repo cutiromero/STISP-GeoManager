@@ -2371,3 +2371,10 @@ Status: BackendReady。本任务依次完成契约、后端、前端三个职责
 - Backend implementation notes: 新建与覆盖共用快照依赖校验，覆盖继续校验修订时间，分享与专题图使用同样的快照规范化。
 - Verification: 覆盖旧格式工程、新建和覆盖拒绝私有隐藏图层、分享与 Agent 幂等专项。
 - Result: 工程、分享与专题图统一使用实际图层依赖。
+
+## 2026-12-01 工程删除与专题编辑快照
+
+- Endpoints: GET /api/catalog/map-compositions/{compositionId}/；POST /api/catalog/map-compositions/{compositionId}/restore-project/；POST /api/catalog/workspaces/{workspaceId}/；POST /api/admin/workspaces/{workspaceId}/。
+- Contract: 专题详情对有权编辑并读取资源的用户提供编辑快照。来源工程停用后，专题和版本仍可读取。删除工程响应说明是否因专题引用而保留工程记录，无法恢复任何依赖图层时返回 400。
+- Compatibility: 列表保持轻量。新增字段均可选，专题版本、资源引用和项目权限沿用既有结构。
+- Verification: 专题删除、来源工程停用、发布成果下载、快照编辑权限与还原校验。

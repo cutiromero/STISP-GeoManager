@@ -9433,6 +9433,14 @@ export type WorkspaceSceneCreateRequest = {
     accessGroupIds?: Array<number>;
 };
 
+export type WorkspaceDeletionResponse = {
+    detail: string;
+    /**
+     * 存在关联专题时停用工程并保留引用，此值为 true。
+     */
+    retainedForTopics?: boolean;
+};
+
 export type WorkspaceSceneUpdateRequest = {
     /**
      * 传 delete 时删除该工程或专题；不传时更新字段
@@ -9555,6 +9563,18 @@ export type MapComposition = {
      * 来源工程名称
      */
     projectName: string;
+    /**
+     * 来源工程当前状态。停用后仍保留既有专题与版本。
+     */
+    sourceProjectStatus?: 'active' | 'inactive';
+    /**
+     * 仅详情返回。用于专题编辑的图层快照，用户需具备专题编辑与快照资源读取权限。
+     */
+    editingWorkspaceSnapshot?: WorkspaceSceneSnapshot;
+    /**
+     * 详情中专题编辑快照不可读取时的原因。
+     */
+    editingWorkspaceError?: string;
     /**
      * 专题图名称
      */
@@ -19747,7 +19767,7 @@ export type UpdateAdminWorkspaceResponses = {
     /**
      * 操作成功
      */
-    200: AdminWorkspaceScene | DetailResponse;
+    200: AdminWorkspaceScene | WorkspaceDeletionResponse;
 };
 
 export type UpdateAdminWorkspaceResponse = UpdateAdminWorkspaceResponses[keyof UpdateAdminWorkspaceResponses];
@@ -20255,7 +20275,7 @@ export type UpdateCatalogWorkspaceResponses = {
     /**
      * 操作成功
      */
-    200: WorkspaceScene | DetailResponse;
+    200: WorkspaceScene | WorkspaceDeletionResponse;
 };
 
 export type UpdateCatalogWorkspaceResponse = UpdateCatalogWorkspaceResponses[keyof UpdateCatalogWorkspaceResponses];

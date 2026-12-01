@@ -1,5 +1,6 @@
 from django.test import SimpleTestCase
 
+from apps.raster.services.exceptions import RasterRenderError
 from apps.raster.services.geo_utils import (
     bounds_4326_from_gdalinfo,
     bounds_from_gdalinfo,
@@ -105,6 +106,19 @@ class TransparentPngTests(SimpleTestCase):
 
 
 class StyleHashTests(SimpleTestCase):
+    def test_cannot_register_style_for_missing_or_invalid_display_file(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            empty = root / "empty.cog.tif"
+            empty.touch()
+            for path in (root, root / "missing.cog.tif", empty):
+                with self.subTest(path=path):
+                    with self.assertRaisesRegex(RasterRenderError, "展示文件"):
+                        style_hash_for(path, {"mode": "gray"})
+
     def test_style_hash_length_is_bounded(self):
         import tempfile
         from pathlib import Path

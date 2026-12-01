@@ -4,10 +4,12 @@ import {
   DeleteOutlined,
   DownloadOutlined,
   DownOutlined,
+  EllipsisOutlined,
   EyeInvisibleOutlined,
   EyeOutlined,
   FolderOpenOutlined,
   HolderOutlined,
+  InfoCircleOutlined,
   PlusOutlined,
   RightOutlined,
   SaveOutlined,
@@ -17,13 +19,14 @@ import {
   Alert,
   App,
   Button,
-  Card,
+  Checkbox,
+  Descriptions,
+  Dropdown,
   Empty,
   Form,
   Input,
   InputNumber,
   Modal,
-  Popover,
   Progress,
   Segmented,
   Select,
@@ -33,13 +36,16 @@ import {
   Tooltip,
   Typography,
 } from "antd";
+import type { MenuProps } from "antd";
 import {
   type DragEvent,
+  type ReactElement,
   type ReactNode,
   lazy,
   Suspense,
   useCallback,
   useEffect,
+  useId,
   useMemo,
   useRef,
   useState,
@@ -957,101 +963,111 @@ function LayerGroupNode({
 }: GroupNodeProps) {
   const ctx = useLayerContext();
   return (
-    <div
-      className="layer-tree-node layer-tree-node-group"
-      onDragOver={onDragOver}
-      onDragLeave={onDragLeave}
-      onDrop={onDrop}
-    >
-      <div className="layer-row-main">
-        <div className="layer-heading">
-          <LayerTooltip
-            title={
-              expanded
-                ? i18n.t("layerPanel.collapse")
-                : i18n.t("layerPanel.expand")
-            }
-          >
-            <Button
-              className="layer-icon-button"
-              type="text"
-              size="small"
-              aria-label={
-                expanded
-                  ? i18n.t("layerPanel.collapseNamed", { name: group.name })
-                  : i18n.t("layerPanel.expandNamed", { name: group.name })
-              }
-              icon={
-                expanded ? (
-                  <DownOutlined style={{ fontSize: 14 }} />
-                ) : (
-                  <RightOutlined style={{ fontSize: 14 }} />
-                )
-              }
-              onClick={(event) => {
-                event.stopPropagation();
-                onToggleExpand();
-              }}
-            />
-          </LayerTooltip>
-          <Switch
-            className="visibility-switch"
+    <NodeActions
+      symbolization={group.symbolization}
+      fields={[]}
+      subjectName={group.name}
+      onRename={(name) => onNameChange(group.id, name)}
+      onSymbolizationChange={() => undefined}
+      onLocate={() => onLocate(group.id)}
+      onRemove={() => onRemove(group.id)}
+      exportItems={exportItems}
+      canUseCustomSymbolization={false}
+      canExportData={ctx.canExportData}
+      renderRow={(menuButton) => (
+        <div
+          className="layer-tree-node layer-tree-node-group"
+          onDragOver={onDragOver}
+          onDragLeave={onDragLeave}
+          onDrop={onDrop}
+        >
+          <LayerExpandButton
+            name={group.name}
+            expanded={expanded}
+            onToggle={onToggleExpand}
+          />
+          <Checkbox
+            className="layer-node-visibility"
             checked={group.visible}
-            size="small"
             aria-label={i18n.t(
               group.visible ? "layerPanel.hideGroup" : "layerPanel.showGroup",
               { name: group.name },
             )}
-            checkedChildren={<EyeOutlined style={{ fontSize: 10 }} />}
-            unCheckedChildren={
-              <EyeInvisibleOutlined style={{ fontSize: 10 }} />
+            onChange={(event) =>
+              onVisibilityChange(group.id, event.target.checked)
             }
-            onChange={(checked) => onVisibilityChange(group.id, checked)}
           />
-          <FolderOpenOutlined style={{ fontSize: 14 }} />
-        </div>
-        <div className="layer-row-tools">
-          <NodeActions
-            symbolization={group.symbolization}
-            fields={[]}
-            subjectName={group.name}
-            onSymbolizationChange={() => undefined}
-            onLocate={() => onLocate(group.id)}
-            onRemove={() => onRemove(group.id)}
-            exportItems={exportItems}
-            canUseCustomSymbolization={false}
-            canExportData={ctx.canExportData}
+          <FolderOpenOutlined aria-hidden className="layer-group-icon" />
+          <button
+            className="layer-node-name"
+            type="button"
+            title={group.name}
+            onClick={group.children.length ? onSelect : onToggleExpand}
+          >
+            {group.name}
+          </button>
+          <LayerDragHandle
+            name={group.name}
+            onDragStart={onDragStart}
+            onDragEnd={onDragEnd}
           />
-          <LayerTooltip title={i18n.t("layerPanel.sort")}>
-            <Button
-              className="layer-drag-handle action-btn"
-              type="text"
-              size="small"
-              aria-label={i18n.t("layerPanel.dragGroup", { name: group.name })}
-              draggable
-              icon={<HolderOutlined style={{ fontSize: 14 }} />}
-              onDragStart={onDragStart}
-              onDragEnd={onDragEnd}
-              onClick={(event) => event.stopPropagation()}
-            />
-          </LayerTooltip>
+          {menuButton}
         </div>
-      </div>
-      <div className="layer-name-row">
-        <Typography.Text
-          strong
-          editable={{
-            onChange: (next) =>
-              onNameChange(group.id, next.trim() || group.name),
-          }}
-        >
-          {group.name}
-        </Typography.Text>
-        <Button size="small" type="link" onClick={onSelect}>
-          {i18n.t("layerPanel.select")}
-        </Button>
-      </div>
-    </div>
+      )}
+    />
+  );
+}
+
+function LayerExpandButton({
+  name,
+  expanded,
+  controls,
+  onToggle,
+}: {
+  name: string;
+  expanded: boolean;
+  controls?: string;
+  onToggle: () => void;
+}) {
+  return (
+    <Button
+      className="layer-icon-button"
+      type="text"
+      size="small"
+      aria-label={i18n.t(
+        expanded ? "layerPanel.collapseNamed" : "layerPanel.expandNamed",
+        { name },
+      )}
+      aria-expanded={expanded}
+      aria-controls={controls}
+      icon={expanded ? <DownOutlined /> : <RightOutlined />}
+      onClick={onToggle}
+    />
+  );
+}
+
+function LayerDragHandle({
+  name,
+  onDragStart,
+  onDragEnd,
+}: {
+  name: string;
+  onDragStart: (event: DragEvent<HTMLElement>) => void;
+  onDragEnd: () => void;
+}) {
+  return (
+    <LayerTooltip title={i18n.t("layerPanel.dragToSort")}>
+      <Button
+        className="layer-drag-handle action-btn"
+        type="text"
+        size="small"
+        aria-label={i18n.t("layerPanel.dragLayer", { name })}
+        draggable
+        icon={<HolderOutlined />}
+        onDragStart={onDragStart}
+        onDragEnd={onDragEnd}
+      />
+    </LayerTooltip>
   );
 }
 
@@ -1103,129 +1119,110 @@ function LayerItemNode({
   const ctx = useLayerContext();
   const dropClass = dropPlacement ? ` layer-drop-${dropPlacement}` : "";
   const fieldValueCounts = useMemo(() => buildFieldValueCounts(layer), [layer]);
+  const [expanded, setExpanded] = useState(false);
+  const detailId = useId();
   return (
-    <div
-      className={`layer-tree-node${selected ? " layer-tree-node-selected" : ""}${dragging ? " is-dragging" : ""}${dropClass}`}
-      role="treeitem"
-      tabIndex={0}
-      onDragOver={onDragOver}
-      onDrop={onDrop}
-    >
-      <div className="layer-row-main">
-        <div className="layer-heading">
-          <Switch
-            className="visibility-switch"
-            checked={layer.visible}
-            size="small"
-            aria-label={i18n.t(
-              layer.visible ? "layerPanel.hideLayer" : "layerPanel.showLayer",
-              { name: layer.name },
-            )}
-            checkedChildren={<EyeOutlined style={{ fontSize: 10 }} />}
-            unCheckedChildren={
-              <EyeInvisibleOutlined style={{ fontSize: 10 }} />
-            }
-            onChange={(checked) =>
-              onVisibilityChange(groupId, layer.id, checked)
-            }
-          />
-          <LayerTooltip
-            title={
-              ctx.isLayerExtentVisible(layer.id)
-                ? i18n.t("layerPanel.hideExtent")
-                : i18n.t("layerPanel.showExtent")
-            }
+    <div className="layer-item-shell">
+      <NodeActions
+        layer={layer}
+        symbolization={layer.symbolization}
+        fields={layer.fields}
+        fieldValueCounts={fieldValueCounts}
+        geometryType={layer.geometryType}
+        sourceResource={layer.sourceResource}
+        rasterBands={
+          layer.layerType === "raster" ? layer.rasterMetadata?.bands : undefined
+        }
+        rasterDatasetId={
+          layer.layerType === "raster" ? layer.rasterDatasetId : undefined
+        }
+        subjectName={layer.name}
+        onRename={(name) => onNameChange(groupId, layer.id, name)}
+        onSymbolizationChange={(next) =>
+          onSymbolizationChange(
+            groupId,
+            layer.id,
+            next as VectorSymbolization | RasterSymbolization,
+          )
+        }
+        onLocate={() => onLocate(groupId, layer.id)}
+        onRemove={() => onRemove(groupId, layer.id)}
+        exportItems={exportItems}
+        canUseCustomSymbolization={ctx.canUseCustomSymbolization}
+        canExportData={ctx.canExportData}
+        onOpenTable={() => ctx.openLayerTable(groupId, layer.id)}
+        renderRow={(menuButton) => (
+          <div
+            className={`layer-tree-node${selected ? " layer-tree-node-selected" : ""}${dragging ? " is-dragging" : ""}${dropClass}`}
+            role="treeitem"
+            aria-label={layer.name}
+            aria-selected={selected}
+            aria-expanded={expanded}
+            aria-controls={detailId}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
           >
-            <Switch
-              className="layer-extent-switch"
-              checked={ctx.isLayerExtentVisible(layer.id)}
-              size="small"
-              checkedChildren={<AimOutlined style={{ fontSize: 10 }} />}
-              unCheckedChildren={<AimOutlined style={{ fontSize: 10 }} />}
+            <LayerExpandButton
+              name={layer.name}
+              expanded={expanded}
+              controls={detailId}
+              onToggle={() => setExpanded((current) => !current)}
+            />
+            <Checkbox
+              className="layer-node-visibility"
+              checked={layer.visible}
               aria-label={i18n.t(
-                ctx.isLayerExtentVisible(layer.id)
-                  ? "layerPanel.hideNamedExtent"
-                  : "layerPanel.showNamedExtent",
+                layer.visible ? "layerPanel.hideLayer" : "layerPanel.showLayer",
                 { name: layer.name },
               )}
-              onChange={(checked) =>
-                ctx.setLayerExtentVisibility(layer.id, checked)
+              onChange={(event) =>
+                onVisibilityChange(groupId, layer.id, event.target.checked)
               }
             />
-          </LayerTooltip>
-        </div>
-        <div className="layer-row-tools">
-          <NodeActions
-            symbolization={layer.symbolization}
-            fields={layer.fields}
-            fieldValueCounts={fieldValueCounts}
-            geometryType={layer.geometryType}
-            sourceResource={layer.sourceResource}
-            rasterBands={
-              layer.layerType === "raster"
-                ? (layer.rasterMetadata?.bands ?? [])
-                : []
-            }
-            rasterDatasetId={
-              layer.layerType === "raster" ? layer.rasterDatasetId : undefined
-            }
-            subjectName={layer.name}
-            onSymbolizationChange={(next) =>
-              onSymbolizationChange(
-                groupId,
-                layer.id,
-                next as VectorSymbolization | RasterSymbolization,
-              )
-            }
-            onLocate={() => onLocate(groupId, layer.id)}
-            onRemove={() => onRemove(groupId, layer.id)}
-            exportItems={exportItems}
-            canUseCustomSymbolization={ctx.canUseCustomSymbolization}
-            canExportData={ctx.canExportData}
-            onOpenTable={() => ctx.openLayerTable(groupId, layer.id)}
-          />
-          <LayerTooltip title={i18n.t("layerPanel.dragToSort")}>
-            <Button
-              className="layer-drag-handle action-btn"
-              type="text"
-              size="small"
-              aria-label={i18n.t("layerPanel.dragLayer", { name: layer.name })}
-              draggable
-              icon={<HolderOutlined style={{ fontSize: 14 }} />}
+            <button
+              className="layer-node-name"
+              type="button"
+              title={layer.name}
+              onClick={onSelect}
+            >
+              {layer.name}
+            </button>
+            <LayerDragHandle
+              name={layer.name}
               onDragStart={onDragStart}
               onDragEnd={onDragEnd}
-              onClick={(event) => event.stopPropagation()}
             />
-          </LayerTooltip>
-        </div>
+            {menuButton}
+          </div>
+        )}
+      />
+      <div id={detailId} className="layer-node-details" hidden={!expanded}>
+        {expanded && (
+          <>
+            {layer.sourceResource.name !== layer.name && (
+              <div>{layer.sourceResource.name}</div>
+            )}
+            {!layer.summary && layer.sourceResource.name === layer.name && (
+              <div>
+                {i18n.t(
+                  layer.layerType === "vector"
+                    ? "layerPanel.vectorLayer"
+                    : "layerPanel.rasterLayer",
+                )}
+              </div>
+            )}
+            {layer.summary && <div>{layer.summary}</div>}
+            {layer.metadata.对比任务 && (
+              <div>
+                {String(layer.metadata.对比角色)} /{" "}
+                {String(layer.metadata.对比要素)}
+              </div>
+            )}
+            <LayerLegend layer={layer} />
+          </>
+        )}
       </div>
-      <div className="layer-name-row">
-        <Typography.Text
-          strong
-          editable={{
-            onChange: (next) =>
-              onNameChange(groupId, layer.id, next.trim() || layer.name),
-          }}
-        >
-          {layer.name}
-        </Typography.Text>
-        <Button
-          size="small"
-          type={selected ? "primary" : "link"}
-          onClick={onSelect}
-        >
-          {selected
-            ? i18n.t("layerPanel.selected")
-            : i18n.t("layerPanel.select")}
-        </Button>
-      </div>
-      {layer.metadata.对比任务 && (
-        <small className="layer-comparison-role">
-          {String(layer.metadata.对比角色)} / {String(layer.metadata.对比要素)}
-        </small>
-      )}
       <RasterRenderFeedback layer={layer} />
-      <LayerLegend layer={layer} />
     </div>
   );
 }
@@ -1376,6 +1373,9 @@ interface NodeActionProps {
   rasterBands?: RasterBandMetadata[];
   rasterDatasetId?: number;
   subjectName: string;
+  layer?: LoadedLayer;
+  onRename: (name: string) => void;
+  renderRow: (menuButton: ReactNode) => ReactElement;
   onSymbolizationChange: (
     value: GroupSymbolization | VectorSymbolization | RasterSymbolization,
   ) => void;
@@ -1396,6 +1396,9 @@ function NodeActions({
   rasterBands = [],
   rasterDatasetId,
   subjectName,
+  layer,
+  onRename,
+  renderRow,
   onSymbolizationChange,
   onLocate,
   onRemove,
@@ -1408,6 +1411,9 @@ function NodeActions({
   const { message } = App.useApp();
   const [symbolizationOpen, setSymbolizationOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
+  const [propertiesOpen, setPropertiesOpen] = useState(false);
+  const [draftName, setDraftName] = useState(subjectName);
+  const propertiesNameId = useId();
   const [draftSymbolization, setDraftSymbolization] = useState(symbolization);
   const committedSymbolizationRef = useRef(symbolization);
   const [exportReproject, setExportReproject] = useState(false);
@@ -1621,122 +1627,192 @@ function NodeActions({
     return null;
   }
 
+  const extentVisible = layer ? ctx.isLayerExtentVisible(layer.id) : false;
+  const menuItems: MenuProps["items"] = [
+    {
+      key: "locate",
+      icon: <AimOutlined />,
+      label: i18n.t("layerPanel.locate"),
+    },
+    {
+      key: "properties",
+      icon: <InfoCircleOutlined />,
+      label: i18n.t("layerPanel.properties"),
+    },
+    ...(onOpenTable
+      ? [
+          {
+            key: "table",
+            icon: <TableOutlined />,
+            label: i18n.t(
+              layer?.layerType === "vector"
+                ? "layerPanel.attributeTable"
+                : "layerPanel.dataTable",
+            ),
+          },
+        ]
+      : []),
+    ...(layer
+      ? [
+          {
+            key: "extent",
+            icon: extentVisible ? <EyeInvisibleOutlined /> : <EyeOutlined />,
+            label: i18n.t(
+              extentVisible ? "layerPanel.hideExtent" : "layerPanel.showExtent",
+            ),
+          },
+        ]
+      : []),
+    ...(canOpenSymbolization
+      ? [
+          {
+            key: "symbolization",
+            icon: <BgColorsOutlined />,
+            label: i18n.t(
+              canUseCustomSymbolization
+                ? "layerPanel.symbolization"
+                : "layerPanel.recommendationPreview",
+            ),
+          },
+        ]
+      : []),
+    ...(canExportData
+      ? [
+          {
+            key: "export",
+            icon: <DownloadOutlined />,
+            label: i18n.t("layerPanel.export"),
+          },
+        ]
+      : []),
+    { type: "divider" },
+    {
+      key: "remove",
+      icon: <DeleteOutlined />,
+      label: i18n.t("layerPanel.remove"),
+      danger: true,
+    },
+  ];
+  const handleMenuAction: MenuProps["onClick"] = ({ key, domEvent }) => {
+    domEvent.stopPropagation();
+    switch (key) {
+      case "locate":
+        onLocate();
+        break;
+      case "properties":
+        setDraftName(subjectName);
+        setPropertiesOpen(true);
+        break;
+      case "table":
+        onOpenTable?.();
+        break;
+      case "extent":
+        if (layer) ctx.setLayerExtentVisibility(layer.id, !extentVisible);
+        break;
+      case "symbolization":
+        openSymbolizationModal();
+        break;
+      case "export":
+        handleExportOpenChange(true);
+        break;
+      case "remove":
+        onRemove();
+        break;
+    }
+  };
+  const menu = { items: menuItems, onClick: handleMenuAction };
+
   return (
     <>
-      <div
-        className="icon-cluster"
-        role="toolbar"
-        aria-label={i18n.t("layerPanel.layerActions", { name: subjectName })}
-        onClick={(event) => event.stopPropagation()}
-        onKeyDown={(event) => event.stopPropagation()}
-      >
-        {onOpenTable && (
-          <LayerTooltip title={i18n.t("layerPanel.dataTable")}>
+      <Dropdown autoFocus trigger={["contextMenu"]} menu={menu}>
+        {renderRow(
+          <Dropdown autoFocus trigger={["click"]} menu={menu}>
             <Button
-              className="action-btn"
+              className="layer-icon-button"
               type="text"
               size="small"
-              aria-label={i18n.t("layerPanel.dataTableFor", {
+              aria-label={i18n.t("layerPanel.layerActions", {
                 name: subjectName,
               })}
-              icon={<TableOutlined style={{ fontSize: 14 }} />}
-              onClick={onOpenTable}
+              aria-haspopup="menu"
+              icon={<EllipsisOutlined />}
             />
-          </LayerTooltip>
+          </Dropdown>,
         )}
-        <LayerTooltip title={i18n.t("layerPanel.locate")}>
-          <Button
-            className="action-btn"
-            type="text"
-            size="small"
-            aria-label={i18n.t("layerPanel.locateNamed", {
-              name: subjectName,
-            })}
-            icon={<AimOutlined style={{ fontSize: 14 }} />}
-            onClick={onLocate}
-          />
-        </LayerTooltip>
-        {canExportData && (
-          <Popover
-            trigger="click"
-            placement="leftTop"
-            classNames={{ root: "symbolization-popover" }}
-            open={exportOpen}
-            onOpenChange={handleExportOpenChange}
-            content={
-              <ExportOptionsCard
-                title={i18n.t("layerPanel.exportNamed", { name: subjectName })}
-                epsg={exportEpsg}
-                format={exportFormat}
-                reproject={exportReproject}
-                clip={exportClip}
-                clipReady={Boolean(ctx.exportClipGeometry)}
-                running={exportRunning}
-                progress={exportProgress}
-                messages={exportMessages}
-                onEpsgChange={setExportEpsg}
-                onFormatChange={setExportFormat}
-                onReprojectChange={setExportReproject}
-                onClipChange={setExportClip}
-                onClearClip={ctx.clearExportClipGeometry}
-                onExport={confirmExport}
-              />
-            }
+      </Dropdown>
+      <Modal
+        title={i18n.t("layerPanel.propertiesFor", { name: subjectName })}
+        open={propertiesOpen}
+        okText={i18n.t("layerPanel.save")}
+        cancelText={i18n.t("common.cancel")}
+        onCancel={() => setPropertiesOpen(false)}
+        onOk={() => {
+          const name = draftName.trim();
+          if (!name) return;
+          if (name !== subjectName) onRename(name);
+          setPropertiesOpen(false);
+        }}
+        okButtonProps={{ disabled: !draftName.trim() }}
+        destroyOnHidden
+      >
+        <Form layout="vertical">
+          <Form.Item
+            label={i18n.t("layerPanel.objectName")}
+            htmlFor={propertiesNameId}
           >
-            <LayerTooltip title={i18n.t("layerPanel.export")}>
-              <Button
-                className="action-btn"
-                type="text"
-                size="small"
-                aria-label={i18n.t("layerPanel.exportNamedLabel", {
-                  name: subjectName,
-                })}
-                icon={<DownloadOutlined style={{ fontSize: 14 }} />}
-              />
-            </LayerTooltip>
-          </Popover>
-        )}
-        {canOpenSymbolization && (
-          <LayerTooltip
-            title={
-              canUseCustomSymbolization
-                ? i18n.t("layerPanel.symbolization")
-                : i18n.t("layerPanel.recommendationPreview")
-            }
-          >
-            <Button
-              className={`action-btn symbolization-action-btn${
-                symbolizationOpen ? " is-active" : ""
-              }`}
-              type="text"
-              size="small"
-              aria-label={
-                canUseCustomSymbolization
-                  ? i18n.t("layerPanel.symbolizationFor", {
-                      name: subjectName,
-                    })
-                  : i18n.t("layerPanel.recommendationFor", {
-                      name: subjectName,
-                    })
-              }
-              aria-expanded={symbolizationOpen}
-              aria-haspopup="dialog"
-              icon={<BgColorsOutlined style={{ fontSize: 14 }} />}
-              onClick={openSymbolizationModal}
+            <Input
+              id={propertiesNameId}
+              value={draftName}
+              onChange={(event) => setDraftName(event.target.value)}
             />
-          </LayerTooltip>
+          </Form.Item>
+        </Form>
+        {layer && (
+          <Descriptions size="small" column={1}>
+            <Descriptions.Item label={i18n.t("layerPanel.sourceResource")}>
+              {layer.sourceResource.name}
+            </Descriptions.Item>
+            <Descriptions.Item label={i18n.t("layerPanel.layerType")}>
+              {i18n.t(
+                layer.layerType === "vector"
+                  ? "layerPanel.vectorLayer"
+                  : "layerPanel.rasterLayer",
+              )}
+            </Descriptions.Item>
+            {layer.sourceResource.coordinateSystem && (
+              <Descriptions.Item label={i18n.t("layerPanel.coordinateSystem")}>
+                {layer.sourceResource.coordinateSystem}
+              </Descriptions.Item>
+            )}
+          </Descriptions>
         )}
-        <LayerTooltip title={i18n.t("layerPanel.remove")}>
-          <Button
-            className="action-btn"
-            type="text"
-            size="small"
-            aria-label={i18n.t("layerPanel.removeNamed", { name: subjectName })}
-            icon={<DeleteOutlined style={{ fontSize: 14 }} />}
-            onClick={onRemove}
+      </Modal>
+      {canExportData && (
+        <Modal
+          title={i18n.t("layerPanel.exportNamed", { name: subjectName })}
+          open={exportOpen}
+          onCancel={() => handleExportOpenChange(false)}
+          footer={null}
+          destroyOnHidden
+        >
+          <ExportOptionsCard
+            epsg={exportEpsg}
+            format={exportFormat}
+            reproject={exportReproject}
+            clip={exportClip}
+            clipReady={Boolean(ctx.exportClipGeometry)}
+            running={exportRunning}
+            progress={exportProgress}
+            messages={exportMessages}
+            onEpsgChange={setExportEpsg}
+            onFormatChange={setExportFormat}
+            onReprojectChange={setExportReproject}
+            onClipChange={setExportClip}
+            onClearClip={ctx.clearExportClipGeometry}
+            onExport={confirmExport}
           />
-        </LayerTooltip>
-      </div>
+        </Modal>
+      )}
       {canOpenSymbolization && (
         <Modal
           title={
@@ -1800,7 +1876,6 @@ function exportItemsForLayer(layer: LoadedLayer): ExportLayerItem[] {
 }
 
 function ExportOptionsCard({
-  title,
   epsg,
   format,
   reproject,
@@ -1816,7 +1891,6 @@ function ExportOptionsCard({
   onClearClip,
   onExport,
 }: {
-  title: string;
   epsg: number | null;
   format: ExportFormat;
   reproject: boolean;
@@ -1835,79 +1909,77 @@ function ExportOptionsCard({
   const latestMessage =
     messages.length > 0 ? messages[messages.length - 1] : "";
   return (
-    <Card className="symbolization-card export-card" size="small" title={title}>
-      <Space orientation="vertical" className="full-width symbolization-stack">
-        <div className="export-option-row">
-          <Typography.Text strong>
-            {i18n.t("layerPanel.vectorFormat")}
-          </Typography.Text>
-          <Segmented<ExportFormat>
-            size="small"
-            value={format}
-            options={[
-              { label: "GeoJSON", value: "geojson" },
-              { label: "Shapefile", value: "shapefile" },
-            ]}
-            onChange={onFormatChange}
-          />
-        </div>
-        <div className="export-option-row">
-          <Typography.Text strong>
-            {i18n.t("layerPanel.reproject")}
-          </Typography.Text>
-          <Switch checked={reproject} onChange={onReprojectChange} />
-        </div>
-        <label className="export-epsg-field" htmlFor="export-epsg-input">
-          <span>{i18n.t("layerPanel.targetEpsg")}</span>
-          <InputNumber
-            id="export-epsg-input"
-            className="full-width"
-            min={1024}
-            max={999999}
-            value={epsg}
-            disabled={!reproject}
-            onChange={(value) =>
-              onEpsgChange(typeof value === "number" ? value : null)
-            }
-          />
-        </label>
-        <div className="export-option-row">
-          <Typography.Text strong>{i18n.t("layerPanel.clip")}</Typography.Text>
-          <Switch checked={clip} onChange={onClipChange} />
-        </div>
-        {clip && (
-          <Space orientation="vertical" className="full-width compact-stack">
-            <div className="export-clip-actions">
-              <Typography.Text type={clipReady ? "success" : "secondary"}>
-                {clipReady
-                  ? i18n.t("layerPanel.extentSet")
-                  : i18n.t("layerPanel.setExtentInDrawing")}
-              </Typography.Text>
-              <Button size="small" onClick={onClearClip} disabled={!clipReady}>
-                {i18n.t("common.clear")}
-              </Button>
-            </div>
-          </Space>
-        )}
-        {running && (
-          <Space orientation="vertical" className="full-width compact-stack">
-            <Progress percent={progress} size="small" />
-            {latestMessage && (
-              <Alert type="info" showIcon title={latestMessage} />
-            )}
-          </Space>
-        )}
-        <Button
-          type="primary"
-          icon={<DownloadOutlined style={{ fontSize: 15 }} />}
-          loading={running}
-          disabled={running || (clip && !clipReady)}
-          onClick={onExport}
-        >
-          {i18n.t("layerPanel.export")}
-        </Button>
-      </Space>
-    </Card>
+    <Space orientation="vertical" className="full-width symbolization-stack">
+      <div className="export-option-row">
+        <Typography.Text strong>
+          {i18n.t("layerPanel.vectorFormat")}
+        </Typography.Text>
+        <Segmented<ExportFormat>
+          size="small"
+          value={format}
+          options={[
+            { label: "GeoJSON", value: "geojson" },
+            { label: "Shapefile", value: "shapefile" },
+          ]}
+          onChange={onFormatChange}
+        />
+      </div>
+      <div className="export-option-row">
+        <Typography.Text strong>
+          {i18n.t("layerPanel.reproject")}
+        </Typography.Text>
+        <Switch checked={reproject} onChange={onReprojectChange} />
+      </div>
+      <label className="export-epsg-field" htmlFor="export-epsg-input">
+        <span>{i18n.t("layerPanel.targetEpsg")}</span>
+        <InputNumber
+          id="export-epsg-input"
+          className="full-width"
+          min={1024}
+          max={999999}
+          value={epsg}
+          disabled={!reproject}
+          onChange={(value) =>
+            onEpsgChange(typeof value === "number" ? value : null)
+          }
+        />
+      </label>
+      <div className="export-option-row">
+        <Typography.Text strong>{i18n.t("layerPanel.clip")}</Typography.Text>
+        <Switch checked={clip} onChange={onClipChange} />
+      </div>
+      {clip && (
+        <Space orientation="vertical" className="full-width compact-stack">
+          <div className="export-clip-actions">
+            <Typography.Text type={clipReady ? "success" : "secondary"}>
+              {clipReady
+                ? i18n.t("layerPanel.extentSet")
+                : i18n.t("layerPanel.setExtentInDrawing")}
+            </Typography.Text>
+            <Button size="small" onClick={onClearClip} disabled={!clipReady}>
+              {i18n.t("common.clear")}
+            </Button>
+          </div>
+        </Space>
+      )}
+      {running && (
+        <Space orientation="vertical" className="full-width compact-stack">
+          <Progress percent={progress} size="small" />
+          {latestMessage && (
+            <Alert type="info" showIcon title={latestMessage} />
+          )}
+        </Space>
+      )}
+      <Button
+        type="primary"
+        icon={<DownloadOutlined style={{ fontSize: 15 }} />}
+        loading={running}
+        disabled={running || (clip && !clipReady)}
+        onClick={onExport}
+      >
+        {i18n.t("layerPanel.export")}
+      </Button>
+    </Space>
   );
 }
 

@@ -136,9 +136,17 @@ export default function WorkspaceScenePanel({
 
   async function removeScene(scene: WorkspaceSceneSummary) {
     try {
-      await api.deleteWorkspace(scene.id);
+      const result = await api.deleteWorkspace(scene.id);
       onDelete(scene.id);
-      message.success(english ? `${label} deleted` : `${label}已删除`);
+      message.success(
+        result?.retainedForTopics
+          ? english
+            ? "Project removed from the workbench. Related thematic maps and versions were kept."
+            : result.detail
+          : english
+            ? `${label} deleted`
+            : `${label}已删除`,
+      );
     } catch (error) {
       message.error(
         error instanceof Error
@@ -338,8 +346,8 @@ export default function WorkspaceScenePanel({
                     title={english ? `Delete ${label}` : `删除${label}`}
                     description={
                       english
-                        ? `Delete “${scene.name}”?`
-                        : `确认删除“${scene.name}”？`
+                        ? `Remove “${scene.name}” from the workbench? Related thematic maps and versions will be kept.`
+                        : `将「${scene.name}」从工作台移除？关联专题和版本会保留。`
                     }
                     okText={english ? "Delete" : "删除"}
                     cancelText={english ? "Cancel" : "取消"}

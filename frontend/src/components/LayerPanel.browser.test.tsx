@@ -30,6 +30,59 @@ import LayerPanel from "./LayerPanel";
 afterEach(() => vi.restoreAllMocks());
 
 describe("LayerPanel", () => {
+  it("expands a layer row and exposes the same commands by right-click or more", async () => {
+    const layer = makeLayer("points", "调查样点");
+    const context = makeContext([makeGroup("survey", [layer])], vi.fn());
+    render(
+      <AntdApp>
+        <LayerContext.Provider value={context}>
+          <LayerPanel />
+        </LayerContext.Provider>
+      </AntdApp>,
+    );
+
+    const row = screen.getByRole("treeitem", { name: layer.name });
+    expect(row).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(within(row).getByRole("button", { name: "展开调查样点" }));
+    expect(row).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByText("测试资源")).toBeVisible();
+    fireEvent.click(within(row).getByRole("button", { name: "折叠调查样点" }));
+    expect(screen.queryByText("测试资源")).not.toBeInTheDocument();
+    fireEvent.click(within(row).getByRole("checkbox"));
+    expect(context.setLayerVisibility).toHaveBeenCalledWith(
+      "survey",
+      layer.id,
+      false,
+    );
+    fireEvent.click(within(row).getByRole("button", { name: layer.name }));
+    expect(context.selectLayer).toHaveBeenCalledWith("survey", layer.id);
+
+    fireEvent.contextMenu(row, { clientX: 160, clientY: 140 });
+    fireEvent.click(await screen.findByRole("menuitem", { name: /定位$/ }));
+    expect(context.locateLayer).toHaveBeenCalledWith("survey", layer.id);
+
+    const more = within(row).getByRole("button", { name: "调查样点图层操作" });
+    fireEvent.click(more);
+    fireEvent.click(await screen.findByRole("menuitem", { name: /属性表$/ }));
+    expect(context.openLayerTable).toHaveBeenCalledWith("survey", layer.id);
+
+    fireEvent.click(more);
+    fireEvent.click(await screen.findByRole("menuitem", { name: /属性$/ }));
+    const dialog = await screen.findByRole("dialog", { name: "调查样点属性" });
+    await waitFor(() =>
+      expect(within(dialog).getByText("EPSG:4326")).toBeVisible(),
+    );
+    fireEvent.change(within(dialog).getByRole("textbox", { name: "名称" }), {
+      target: { value: "调查样点（复核）" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: /^保\s*存$/ }));
+    expect(context.setLayerName).toHaveBeenCalledWith(
+      "survey",
+      layer.id,
+      "调查样点（复核）",
+    );
+  });
+
   it("keeps categorical raster progress visible while a unique-value style is built", () => {
     const context = makeContext(
       [makeGroup("raster-group", [makeRasterLayer()])],
@@ -117,7 +170,11 @@ describe("LayerPanel", () => {
           }}
         >
           <LayerPanel />
-          <WorkbenchLegend layers={[layer]} english={false} mobileHidden={false} />
+          <WorkbenchLegend
+            layers={[layer]}
+            english={false}
+            mobileHidden={false}
+          />
           <output data-testid="tile-url">{layer.tileUrl}</output>
         </LayerContext.Provider>
       );
@@ -127,8 +184,11 @@ describe("LayerPanel", () => {
         <Workbench />
       </AntdApp>,
     );
-    fireEvent.click(screen.getByRole("button", { name: "分类栅格符号化" }));
-    const dialog = await screen.findByRole("dialog", { name: "分类栅格符号化" });
+    fireEvent.click(screen.getByRole("button", { name: "分类栅格图层操作" }));
+    fireEvent.click(await screen.findByRole("menuitem", { name: /符号化$/ }));
+    const dialog = await screen.findByRole("dialog", {
+      name: "分类栅格符号化",
+    });
     fireEvent.click(await within(dialog).findByRole("tab", { name: "唯一值" }));
     fireEvent.click(within(dialog).getByRole("button", { name: /^分\s*类$/ }));
     await within(dialog).findByText("岩性类别 A");

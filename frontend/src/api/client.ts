@@ -1,3 +1,4 @@
+import type { WorkspaceDeletionResponse } from "./generated/types.gen";
 import { moduleEntry } from "../routing/clientBuild";
 import { consumeServerEvents } from "./eventStream";
 import { jsonContentType, validateApiContract } from "./responseContract";
@@ -1218,7 +1219,7 @@ export const api = {
   adminWorkspaces: (filters: AdminWorkspaceFilters = {}) =>
     unwrap<AdminWorkspaceList>(sdk.listAdminWorkspaces({ query: filters })),
   updateAdminWorkspace: (workspaceId: number, payload: AdminWorkspaceUpdate) =>
-    unwrap<AdminWorkspaceScene | { detail: string }>(
+    unwrap<AdminWorkspaceScene | WorkspaceDeletionResponse>(
       sdk.updateAdminWorkspace({
         path: { workspaceId },
         body: payload,
@@ -1276,7 +1277,7 @@ export const api = {
       }),
     ),
   deleteWorkspace: (workspaceId: number) =>
-    unwrap<{ detail: string }>(
+    unwrap<WorkspaceDeletionResponse>(
       sdk.updateCatalogWorkspace({
         path: { workspaceId },
         body: { action: "delete" },

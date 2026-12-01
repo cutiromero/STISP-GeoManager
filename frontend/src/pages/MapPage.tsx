@@ -1,25 +1,16 @@
 import { authorizationIdentity } from "../auth/authorizationIdentity";
-import { selectedMapBasemap, restoreMapBasemap } from "../map/basemapSnapshot";
-import { getActiveProject } from "../projects/session";
+import { selectedMapBasemap } from "../map/basemapSnapshot";
+import { getActiveProject, requestScope } from "../projects/session";
 import { useProjectContext } from "../projects/ProjectContext";
 import {
   AimOutlined,
-  ApartmentOutlined,
   AppstoreOutlined,
   DatabaseOutlined,
   DownOutlined,
   FolderOpenOutlined,
   UpOutlined,
 } from "@ant-design/icons";
-import {
-  Alert,
-  App,
-  Button,
-  ConfigProvider,
-  Layout,
-  Spin,
-  Tabs,
-} from "antd";
+import { Alert, App, Button, ConfigProvider, Layout, Spin, Tabs } from "antd";
 import type { LngLatBounds, Map as MapboxMap } from "mapbox-gl";
 import {
   lazy,
@@ -113,6 +104,7 @@ import type {
   ResourceVisualizationSummary,
   SpatialFilter,
   WorkspaceScene,
+  WorkspaceSceneSnapshot,
   WorkspaceSceneSummary,
 } from "../types";
 import {
@@ -140,15 +132,11 @@ import {
 import { isAbortError } from "../utils/rasterRenderTasks";
 import { resourceLayerKey } from "../utils/uniqueLoadedLayers";
 import { showGeojsonWarnings } from "../workspace/workspaceNotifications";
+import { restoreWorkspaceGroups } from "../workspace/workspaceRestore";
 
 type DrawPurpose = "query";
-type LeftPanelTabKey = "data" | "layers" | "projects" | "topics";
-const leftPanelTabKeys = new Set<string>([
-  "data",
-  "layers",
-  "projects",
-  "topics",
-]);
+type LeftPanelTabKey = "data" | "projects" | "topics";
+const leftPanelTabKeys = new Set<string>(["data", "projects", "topics"]);
 
 interface SpatialQueryContext {
   target: SpatialQueryTarget;
@@ -788,6 +776,45 @@ function MapWorkspace() {
   const [mapExporting, setMapExporting] = useState(false);
   const [editingComposition, setEditingComposition] =
     useState<MapComposition | null>(null);
+  const [compositionPreview, setCompositionPreview] =
+    useState<MapComposition | null>(null);
+  const [compositionMap, setCompositionMap] = useState<MapboxMap | null>(null);
+  const [compositionSource, setCompositionSource] = useState<{
+    snapshot: WorkspaceSceneSnapshot;
+    groups: LoadedLayerGroup[];
+  } | null>(null);
+  const compositionOpenSequence = useRef(0);
+  useEffect(
+    () => () => {
+      compositionOpenSequence.current += 1;
+    },
+    [],
+  );
+  const clearCompositionPreview = useCallback(
+    () => setCompositionPreview(null),
+    [],
+  );
+
+  const compositionLayers = useMemo(
+    () =>
+      compositionSource ? effectiveMapLayers(compositionSource.groups) : [],
+    [compositionSource],
+  );
+  const compositionBasemap = compositionSource?.snapshot
+    .basemapId as ReturnType<typeof selectedMapBasemap>;
+  const compositionBootstrap = useMemo(
+    () => ({
+      ...bootstrap,
+      map: {
+        ...bootstrap.map,
+        defaultBasemap:
+          compositionBasemap === "mapbox-satellite"
+            ? ("satellite" as const)
+            : (compositionBasemap ?? bootstrap.map.defaultBasemap),
+      },
+    }),
+    [bootstrap, compositionBasemap],
+  );
   const [exportTileZoomRange, setExportTileZoomRange] = useState<TileZoomRange>(
     { min: 0, max: 22 },
   );
@@ -853,7 +880,7 @@ function MapWorkspace() {
       layerGroups.setGroupVisibility(group.id, true);
       layerGroups.setLayerVisibility(group.id, layer.id, true);
       setSelectedLayerId(layer.id);
-      setActiveLeftPanel("layers");
+      setActiveLeftPanel("projects");
       await locateLayer(group.id, layer.id);
       message.info(
         english
@@ -926,6 +953,41 @@ function MapWorkspace() {
   const mapCompositions = useMapCompositions(
     permissions.canViewMapCompositions,
   );
+  const updateCompositionLayer = useCallback<LayerContextValue["updateLayer"]>(
+    (groupId, layerId, update) => {
+      setCompositionSource((current) => {
+        if (!current) return current;
+        return {
+          ...current,
+          groups: current.groups.map((group) =>
+            group.id === groupId
+              ? {
+                  ...group,
+                  children: group.children.map((layer) =>
+                    layer.id === layerId ? update(layer) : layer,
+                  ),
+                }
+              : group,
+          ),
+        };
+      });
+    },
+    [],
+  );
+  useViewportVectorLayers({
+    resolveTilePreviews: true,
+    map: compositionMap,
+    scope: `${user?.id ?? "anonymous"}:${getActiveProject()}:composition:${editingComposition?.id ?? ""}`,
+    enabled:
+      Boolean(compositionSource) &&
+      permissions.canQueryData &&
+      permissions.canLoadVectorLayer,
+    groups: compositionSource?.groups ?? [],
+    limit: bootstrap.limits.queryResultLimit,
+    updateLayer: updateCompositionLayer,
+    onError: (detail) =>
+      message.error({ key: "composition-viewport-error", content: detail }),
+  });
 
   const mapLayers = useMemo(
     () => effectiveMapLayers(layerGroups.groups),
@@ -1553,7 +1615,7 @@ function MapWorkspace() {
     resources,
     english,
     onStart: () => {
-      setActiveLeftPanel("layers");
+      setActiveLeftPanel("projects");
       setMobileMapPanel("map");
     },
     load: async (resource) =>
@@ -2639,6 +2701,7 @@ function MapWorkspace() {
       return;
     }
     loadedSceneIdRef.current = sceneId;
+    setActiveLeftPanel("projects");
     async function loadSceneFromUrl() {
       try {
         await loadWorkspaceSceneById(sceneId);
@@ -2745,6 +2808,85 @@ function MapWorkspace() {
     saveWorkspace,
   };
 
+  const handleOpenMapComposition = useCallback(
+    async (composition: MapComposition) => {
+      const sequence = ++compositionOpenSequence.current;
+      const scope = requestScope();
+      const check = () => {
+        scope();
+        if (sequence !== compositionOpenSequence.current)
+          throw new DOMException("专题已切换", "AbortError");
+      };
+
+      if (!composition.canEditLayout) {
+        setActiveLeftPanel("topics");
+        setMobileMapPanel("left");
+        setCompositionPreview(composition);
+        return true;
+      }
+      try {
+        const detail =
+          "editingWorkspaceSnapshot" in composition ||
+          "editingWorkspaceError" in composition
+            ? composition
+            : await api.mapComposition(composition.id);
+        check();
+        const snapshot = detail.editingWorkspaceSnapshot as
+          | WorkspaceSceneSnapshot
+          | undefined;
+        if (!snapshot || !Array.isArray(snapshot.groups)) {
+          throw new Error(
+            detail.editingWorkspaceError ??
+              (english
+                ? "This thematic map has no readable editing snapshot"
+                : "专题没有可读取的编辑快照"),
+          );
+        }
+        const restored = await restoreWorkspaceGroups({
+          savedGroups: snapshot.groups,
+          canQueryData: permissions.canQueryData,
+          canLoadVectorLayer: permissions.canLoadVectorLayer,
+          canLoadRasterLayer: permissions.canLoadRasterLayer,
+          queryResultLimit: bootstrap.limits.queryResultLimit,
+          notification,
+          checkScope: check,
+        });
+        check();
+        if (restored.issues.length) {
+          throw new Error(
+            english
+              ? `Could not load thematic map layers: ${restored.issues.map((issue) => issue.layerName).join(", ")}`
+              : `专题图层无法加载：${restored.issues.map((issue) => `${issue.layerName}（${issue.reason}）`).join("、")}`,
+          );
+        }
+        setCompositionMap(null);
+        setCompositionSource({ snapshot, groups: restored.groups });
+        setEditingComposition(detail);
+        return true;
+      } catch (error) {
+        if (!isAbortError(error)) {
+          message.error(
+            error instanceof Error
+              ? error.message
+              : english
+                ? "Failed to load thematic map"
+                : "专题加载失败",
+          );
+        }
+        return false;
+      }
+    },
+    [
+      bootstrap.limits.queryResultLimit,
+      english,
+      message,
+      notification,
+      permissions.canLoadRasterLayer,
+      permissions.canLoadVectorLayer,
+      permissions.canQueryData,
+    ],
+  );
+
   const handleCreateMapComposition = useCallback(
     async (scene: WorkspaceSceneSummary) => {
       if (!permissions.canCreateMapCompositions) {
@@ -2752,10 +2894,8 @@ function MapWorkspace() {
         return;
       }
       try {
-        await loadWorkspaceScene(scene);
-        const snapshot = (await api.workspace(scene.id)).snapshot as {
-          mapView?: { bounds?: unknown } | null;
-        };
+        const project = await api.workspace(scene.id);
+        const snapshot = project.snapshot as WorkspaceSceneSnapshot;
         const bounds = boundsFromUnknown(
           snapshot.mapView?.bounds,
           compositionFallbackBounds,
@@ -2778,13 +2918,16 @@ function MapWorkspace() {
         }
         const created = await mapCompositions.create(scene.id, name, {
           ...defaultCompositionLayout(name, bounds, compositionSourceText),
-          basemapId: selectedMapBasemap(mapInstanceRef.current),
+          basemapId: snapshot.basemapId as ReturnType<
+            typeof selectedMapBasemap
+          >,
         });
-        setEditingComposition(created);
         setActiveLeftPanel("topics");
-        message.success(
-          english ? "Map-output draft created" : "出图草稿已创建",
-        );
+        if (await handleOpenMapComposition(created)) {
+          message.success(
+            english ? "Map-output draft created" : "出图草稿已创建",
+          );
+        }
       } catch (error) {
         message.error(
           error instanceof Error
@@ -2799,36 +2942,12 @@ function MapWorkspace() {
       compositionFallbackBounds,
       compositionSourceText,
       english,
-      loadWorkspaceScene,
+      handleOpenMapComposition,
       mapCompositions,
       message,
       permissionDeniedMessage,
       permissions.canCreateMapCompositions,
     ],
-  );
-
-  const handleOpenMapComposition = useCallback(
-    async (composition: MapComposition) => {
-      try {
-        const project =
-          workspaceScenes.find((scene) => scene.id === composition.projectId) ??
-          (await api.workspace(composition.projectId));
-        await loadWorkspaceScene(project);
-        const basemapId = composition.layout.basemapId;
-        if (mapInstanceRef.current && typeof basemapId === "string")
-          await restoreMapBasemap(mapInstanceRef.current, basemapId);
-        setEditingComposition(composition);
-      } catch (error) {
-        message.error(
-          error instanceof Error
-            ? error.message
-            : english
-              ? "Failed to load source project"
-              : "来源工程加载失败",
-        );
-      }
-    },
-    [english, loadWorkspaceScene, message, workspaceScenes],
   );
 
   useEffect(() => {
@@ -2850,7 +2969,10 @@ function MapWorkspace() {
     loadedCompositionIdRef.current = compositionId;
     api
       .mapComposition(compositionId)
-      .then(handleOpenMapComposition)
+      .then(async (composition) => {
+        if (!(await handleOpenMapComposition(composition)))
+          loadedCompositionIdRef.current = null;
+      })
       .catch((error) => {
         loadedCompositionIdRef.current = null;
         message.error(
@@ -2939,7 +3061,10 @@ function MapWorkspace() {
         onQuickLoadResource={(resource) =>
           void handleQuickLoadResource(resource)
         }
-        onLoadWorkspaceScene={loadWorkspaceScene}
+        onLoadWorkspaceScene={(scene) => {
+          setActiveLeftPanel("projects");
+          return loadWorkspaceScene(scene);
+        }}
         onLoadMapComposition={(composition) =>
           void handleOpenMapComposition(composition)
         }
@@ -2982,7 +3107,7 @@ function MapWorkspace() {
             aria-pressed={mobileMapPanel === "left"}
             onClick={() => setMobileMapPanel("left")}
           >
-            {english ? "Data and layers" : "数据与图层"}
+            {english ? "Data and projects" : "数据与工程"}
           </Button>
           <Button
             size="small"
@@ -3072,7 +3197,7 @@ function MapWorkspace() {
         >
           <MapPanelChrome
             side="left"
-            title={english ? "Data and layers" : "数据与图层"}
+            title={english ? "Data and projects" : "数据与工程"}
             collapsed={panelLayout.layout.leftCollapsed}
             width={panelLayout.layout.left}
             english={english}
@@ -3093,53 +3218,75 @@ function MapWorkspace() {
                       key: "data",
                       label: (
                         <span className="tab-label">
-                          <DatabaseOutlined style={{ fontSize: 14 }} />
+                          <DatabaseOutlined
+                            aria-hidden
+                            style={{ fontSize: 14 }}
+                          />
                           {english ? "Data" : "数据"}
                         </span>
                       ),
                       children: renderDataPanel(),
                     },
                     {
-                      key: "layers",
-                      label: (
-                        <span className="tab-label">
-                          <ApartmentOutlined style={{ fontSize: 14 }} />
-                          {english ? "Layers" : "图层"}
-                        </span>
-                      ),
-                      children: <LayerPanel />,
-                    },
-                    {
                       key: "projects",
                       label: (
                         <span className="tab-label">
-                          <FolderOpenOutlined style={{ fontSize: 14 }} />
+                          <FolderOpenOutlined
+                            aria-hidden
+                            style={{ fontSize: 14 }}
+                          />
                           {english ? "Projects" : "工程"}
                         </span>
                       ),
                       children: (
-                        <WorkspaceScenePanel
-                          kind="project"
-                          total={workspaceTotal}
-                          query={workspaceQuery}
-                          onQuery={loadWorkspaceScenes}
-                          items={workspaceScenes.filter(
-                            (scene) => scene.kind === "project",
-                          )}
-                          accessGroups={workspaceAccessGroups}
-                          onLoad={loadWorkspaceScene}
-                          onRefresh={loadWorkspaceScenes}
-                          onUpdate={updateWorkspaceScene}
-                          onDelete={deleteWorkspaceScene}
-                          onCreateComposition={handleCreateMapComposition}
-                        />
+                        <div className="workspace-project-panel">
+                          <section
+                            className="workspace-project-section workspace-project-current"
+                            aria-labelledby="workspace-project-current-title"
+                          >
+                            <h2 id="workspace-project-current-title">
+                              {english ? "Current project" : "当前工程"}
+                            </h2>
+                            <div className="workspace-project-scroll">
+                              <LayerPanel />
+                            </div>
+                          </section>
+                          <section
+                            className="workspace-project-section workspace-project-saved"
+                            aria-labelledby="workspace-project-saved-title"
+                          >
+                            <h2 id="workspace-project-saved-title">
+                              {english ? "Saved projects" : "已保存的工程"}
+                            </h2>
+                            <div className="workspace-project-scroll">
+                              <WorkspaceScenePanel
+                                kind="project"
+                                total={workspaceTotal}
+                                query={workspaceQuery}
+                                onQuery={loadWorkspaceScenes}
+                                items={workspaceScenes.filter(
+                                  (scene) => scene.kind === "project",
+                                )}
+                                accessGroups={workspaceAccessGroups}
+                                onLoad={loadWorkspaceScene}
+                                onRefresh={loadWorkspaceScenes}
+                                onUpdate={updateWorkspaceScene}
+                                onDelete={deleteWorkspaceScene}
+                                onCreateComposition={handleCreateMapComposition}
+                              />
+                            </div>
+                          </section>
+                        </div>
                       ),
                     },
                     {
                       key: "topics",
                       label: (
                         <span className="tab-label">
-                          <AppstoreOutlined style={{ fontSize: 14 }} />
+                          <AppstoreOutlined
+                            aria-hidden
+                            style={{ fontSize: 14 }}
+                          />
                           {english ? "Thematic maps" : "专题"}
                         </span>
                       ),
@@ -3152,7 +3299,11 @@ function MapWorkspace() {
                           availableProjectAccessGroups={workspaceAccessGroups}
                           loading={mapCompositions.loading}
                           onRefresh={mapCompositions.load}
-                          onOpen={handleOpenMapComposition}
+                          onOpen={(composition) =>
+                            void handleOpenMapComposition(composition)
+                          }
+                          previewRequest={compositionPreview}
+                          onPreviewRequestHandled={clearCompositionPreview}
                           onLoadSource={handleLoadMapCompositionSource}
                           onRestored={handleRestoredMapCompositionProject}
                           onChanged={mapCompositions.update}
@@ -3219,6 +3370,10 @@ function MapWorkspace() {
             spatialWorkbenchOpen
               ? "spatial-workbench-panel-open"
               : "spatial-workbench-panel-collapsed"
+          } ${
+            mobileMapPanel === "left" && activeLeftPanel === "projects"
+              ? "mobile-map-panel-hidden"
+              : ""
           }`}
           aria-label={english ? "Spatial query panel" : "空间查询面板"}
         >
@@ -3316,29 +3471,52 @@ function MapWorkspace() {
           </ConfigProvider>
         </aside>
       </div>
-      <Suspense fallback={null}>
-        <MapCompositionEditor
-          open={Boolean(editingComposition)}
-          composition={editingComposition}
-          map={mapObject}
-          groups={layerGroups.groups}
-          workspaceSnapshot={workspaceSnapshot(
-            layerGroups.groups,
-            selectedLayerId,
-            currentMapView,
-            selectedMapBasemap(mapObject),
-          )}
-          fallbackBounds={compositionFallbackBounds}
-          sourceText={compositionSourceText}
-          accessToken={bootstrap.map.mapboxAccessToken}
-          canExport={permissions.canExportMapCompositions}
-          onClose={() => setEditingComposition(null)}
-          onSaved={(composition) => {
-            mapCompositions.update(composition);
-            setEditingComposition(composition);
-          }}
-        />
-      </Suspense>
+      {editingComposition && compositionSource && (
+        <Suspense fallback={null}>
+          <div className="workspace-composition-source" aria-hidden inert>
+            <MapCanvas
+              key={editingComposition.id}
+              bootstrap={compositionBootstrap}
+              basemapPreferenceScope="thematic-editor"
+              toolbarContainer={null}
+              initialViewState={compositionSource.snapshot.mapView}
+              loadedLayers={compositionLayers}
+              drawMode={null}
+              spatialFilter={null}
+              layerExtentOverlays={[]}
+              onDrawComplete={handleDrawComplete}
+              onMapReady={setCompositionMap}
+              onMapError={handleMapError}
+            />
+          </div>
+          <MapCompositionEditor
+            open
+            composition={editingComposition}
+            map={compositionMap}
+            groups={compositionSource.groups}
+            workspaceSnapshot={workspaceSnapshot(
+              compositionSource.groups,
+              compositionSource.snapshot.selectedLayerId ?? null,
+              compositionSource.snapshot.mapView ?? null,
+              compositionSource.snapshot.basemapId,
+            )}
+            fallbackBounds={compositionFallbackBounds}
+            sourceText={compositionSourceText}
+            accessToken={bootstrap.map.mapboxAccessToken}
+            canExport={permissions.canExportMapCompositions}
+            onClose={() => {
+              compositionOpenSequence.current += 1;
+              setEditingComposition(null);
+              setCompositionSource(null);
+              setCompositionMap(null);
+            }}
+            onSaved={(composition) => {
+              mapCompositions.update(composition);
+              setEditingComposition(composition);
+            }}
+          />
+        </Suspense>
+      )}
     </Layout>
   );
 }

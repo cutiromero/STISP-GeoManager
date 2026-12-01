@@ -201,7 +201,6 @@ def validate_share(kind: str, object_id: int, sender, recipient, project_id: int
             if kind == "workspace"
             else [
                 item.source_workspace_snapshot,
-                item.project.snapshot,
                 *[version.workspace_snapshot for version in versions],
                 {
                     "resourceIds": [

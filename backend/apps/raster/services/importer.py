@@ -271,7 +271,7 @@ def scan_unprocessed_source_files(
         processed_exists = bool(
             dataset
             and dataset.processed_relative_path
-            and raster_processed_path(dataset.processed_relative_path).exists()
+            and raster_processed_path(dataset.processed_relative_path).is_file()
         )
         if (
             dataset
@@ -398,7 +398,6 @@ def import_raster_file(
 
     defaults = {
         "name": name.strip() or input_path.stem,
-        "code": stable_code("raster", source_relative),
         "source_file_name": input_path.name,
         "source_manifest": manifest,
         "source_checksum_sha256": source_checksum_sha256,
@@ -421,6 +420,10 @@ def import_raster_file(
         dataset, _ = RasterDataset.objects.update_or_create(
             source_relative_path=source_relative,
             defaults=defaults,
+            create_defaults={
+                **defaults,
+                "code": stable_code("raster", source_relative),
+            },
         )
     try:
         if progress:
@@ -601,6 +604,8 @@ def _first_band_nodata(metadata: dict[str, Any]) -> int | float | None:
 
 
 def _preprocessing_is_current(dataset: RasterDataset) -> bool:
+    if not dataset.band_count or not dataset.processed_gdalinfo.get("bands"):
+        return False
     if dataset.raster_kind != RasterDataset.RasterKind.CATEGORICAL:
         return True
     marker = (dataset.processed_gdalinfo or {}).get("geoManager") or {}

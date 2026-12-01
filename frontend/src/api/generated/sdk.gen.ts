@@ -1506,7 +1506,7 @@ export const createMapComposition = <ThrowOnError extends boolean = false>(optio
 /**
  * 获取出图稿详情
  *
- * 所属用户和管理员返回当前草稿及全部版本；发布范围内的普通用户只返回当前正式发布版本及对应版式。需要 `catalog.view_mapcomposition`。 公开项目提供公开读取；私有项目仍需登录且获配对应标签。草稿与未发布附件受状态及管理权限约束。
+ * 所属用户和管理员返回当前草稿及全部版本。详情对有权编辑且通过底层资源授权校验的用户返回专题编辑快照，优先取最近生成版本，初稿取创建时保存的工程快照。发布范围内的普通用户返回可读版本及对应版式。需要 `catalog.view_mapcomposition`。公开项目提供公开读取；私有项目仍需登录且获配对应标签。
  */
 export const getMapComposition = <ThrowOnError extends boolean = false>(options: Options<GetMapCompositionData, ThrowOnError>): RequestResult<GetMapCompositionResponses, GetMapCompositionErrors, ThrowOnError> => (options.client ?? client).get<GetMapCompositionResponses, GetMapCompositionErrors, ThrowOnError>({ url: '/api/catalog/map-compositions/{compositionId}/', ...options });
 

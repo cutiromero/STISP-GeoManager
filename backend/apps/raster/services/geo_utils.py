@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import io
 import json
+import stat
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -11,6 +12,7 @@ import numpy as np
 from PIL import Image
 
 from apps.raster.services.constants import DEFAULT_TILE_SIZE, WEB_MERCATOR_HALF_WORLD
+from apps.raster.services.exceptions import RasterRenderError
 
 
 def bounds_from_gdalinfo(metadata: dict[str, Any]) -> list[float]:
@@ -53,11 +55,16 @@ def image_coordinates_from_gdalinfo(metadata: dict[str, Any]) -> list[list[float
 
 
 def style_hash_for(raster_path: Path, rules: dict[str, Any]) -> str:
-    stat = raster_path.stat()
+    try:
+        file_state = raster_path.stat()
+    except (FileNotFoundError, NotADirectoryError) as error:
+        raise RasterRenderError("栅格展示文件缺失，请重新处理原始栅格") from error
+    if not stat.S_ISREG(file_state.st_mode) or file_state.st_size == 0:
+        raise RasterRenderError("栅格展示文件不可用，请重新处理原始栅格")
     payload = {
         "raster_path": str(raster_path.resolve()),
-        "raster_mtime": stat.st_mtime_ns,
-        "raster_size": stat.st_size,
+        "raster_mtime": file_state.st_mtime_ns,
+        "raster_size": file_state.st_size,
         "rules": rules,
     }
     raw = json.dumps(payload, sort_keys=True, separators=(",", ":"))

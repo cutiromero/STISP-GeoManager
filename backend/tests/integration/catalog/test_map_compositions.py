@@ -15,7 +15,13 @@ from django.test import TestCase, override_settings
 from PIL import Image
 
 from apps.audit.models import OperationLog
-from apps.catalog.models import MapComposition, MapCompositionVersion, WorkspaceScene
+from apps.catalog.models import (
+    DataResource,
+    MapComposition,
+    MapCompositionVersion,
+    WorkspaceScene,
+)
+from apps.core.storage import app_path
 from apps.core.initialization import (
     DEFAULT_USER_GROUP_NAME,
     GUEST_GROUP_NAME,
@@ -70,6 +76,174 @@ class MapCompositionApiTests(TestCase):
                 "bounds": [87.4, 43.6, 87.8, 44.0],
             },
         }
+
+    def _deletion_fixture(self):
+        grant(self.user, "view_workspacescene", "delete_workspacescene")
+        self.user.user_permissions.add(
+            Permission.objects.get(
+                content_type__app_label="core", codename="load_vector_layer"
+            )
+        )
+        self.resource = DataResource.objects.create(
+            code="deletion-check-vector",
+            name="删除方向校验矢量",
+            data_type="vector",
+            storage_path="deletion_check_vector",
+            maintainer=self.user,
+        )
+        self.workspace_snapshot["groups"] = [
+            {
+                "id": "main",
+                "isManual": True,
+                "children": [
+                    {"id": "vector", "sourceResource": {"id": self.resource.pk}}
+                ],
+            }
+        ]
+        self.project.snapshot = self.workspace_snapshot
+        self.project.save(update_fields=["snapshot"])
+
+    def _deletion_post(self, path, data):
+        return self.client.post(
+            path, data=json.dumps(data), content_type="application/json"
+        )
+
+    def _publish_deletion_fixture(self, name):
+        result = self._deletion_post(
+            "/api/catalog/map-compositions/",
+            {
+                "projectId": self.project.pk,
+                "name": name,
+                "layout": self.layout,
+            },
+        )
+        assert result.status_code == 201, result.content
+        topic = result.json()["id"]
+        url = f"/api/catalog/map-compositions/{topic}/"
+        version = self.client.post(
+            url + "versions/",
+            {
+                "image": png_file(200, 100),
+                "payload": json.dumps(
+                    {
+                        "format": "pdf",
+                        "dpi": 150,
+                        "widthPx": 200,
+                        "heightPx": 100,
+                        "workspaceSnapshot": self.workspace_snapshot,
+                    }
+                ),
+            },
+        )
+        assert version.status_code == 201, version.content
+        published = self._deletion_post(
+            url + "publish/",
+            {
+                "versionNumber": 1,
+                "audienceGroupIds": [],
+            },
+        )
+        assert published.status_code == 200, published.content
+        return topic, url, version.json()
+
+    def test_topic_delete_leaves_source_workspace_and_sibling_topic(self):
+        self._deletion_fixture()
+        topic, url, version = self._publish_deletion_fixture("拟删除的专题")
+        sibling, sibling_url, _ = self._publish_deletion_fixture("同一工程的另一专题")
+        stored = MapCompositionVersion.objects.get(composition_id=topic)
+        files = (app_path(stored.preview_path), app_path(stored.artifact_path))
+        assert all(file.is_file() for file in files)
+
+        deleted = self._deletion_post(url, {"action": "delete"})
+        assert deleted.status_code == 200
+        assert self.client.get(url).status_code == 404
+        assert self.client.get(version["downloadUrl"]).status_code == 404
+        assert not MapCompositionVersion.objects.filter(composition_id=topic).exists()
+        assert not any(file.exists() for file in files)
+        assert self.client.get(sibling_url).json()["id"] == sibling
+        source = self.client.get(f"/api/catalog/workspaces/{self.project.pk}/")
+        assert (
+            source.status_code == 200
+            and source.json()["snapshot"] == self.workspace_snapshot
+        )
+        assert DataResource.objects.filter(pk=self.resource.pk).exists()
+
+    def test_source_workspace_delete_keeps_published_artifact_and_restorable_snapshot(
+        self,
+    ):
+        self._deletion_fixture()
+        topic, url, version = self._publish_deletion_fixture("保留的专题")
+        self.project.snapshot = {"groups": []}
+        self.project.save(update_fields=["snapshot"])
+        self.assertEqual(
+            self.client.get(url).json()["editingWorkspaceSnapshot"],
+            self.workspace_snapshot,
+        )
+        source_url = f"/api/catalog/workspaces/{self.project.pk}/"
+        assert self.client.get(url).json()["canLoadSourceProject"] is True
+
+        deleted = self._deletion_post(source_url, {"action": "delete"})
+        assert (
+            deleted.status_code == 200 and deleted.json()["retainedForTopics"] is True
+        )
+        self.project.refresh_from_db()
+        assert self.project.status == WorkspaceScene.Status.INACTIVE
+        assert self.client.get(source_url).status_code == 404
+        assert MapComposition.objects.filter(
+            pk=topic, project_id=self.project.pk
+        ).exists()
+
+        detail = self.client.get(url)
+        assert detail.status_code == 200
+        assert detail.json()["status"] == "published"
+        assert detail.json()["canLoadSourceProject"] is False
+        assert detail.json()["sourceProjectStatus"] == "inactive"
+        assert detail.json()["editingWorkspaceSnapshot"] == self.workspace_snapshot
+        assert detail.json()["publishedVersion"]["versionNumber"] == 1
+        assert MapCompositionVersion.objects.filter(
+            composition_id=topic, version_number=1
+        ).exists()
+
+        for key, expected in (("previewUrl", b"\x89PNG"), ("downloadUrl", b"%PDF-")):
+            response = self.client.get(version[key])
+            assert response.status_code == 200
+            assert b"".join(response.streaming_content).startswith(expected)
+            response.close()
+
+        restored = self._deletion_post(
+            url + "restore-project/",
+            {
+                "versionNumber": 1,
+                "name": "恢复为独立工程",
+                "accessGroupIds": [],
+            },
+        )
+        assert restored.status_code == 201, restored.content
+        restored_project = restored.json()["project"]
+        assert restored_project["id"] != self.project.pk
+        assert restored_project["snapshot"] == self.workspace_snapshot
+        assert DataResource.objects.filter(pk=self.resource.pk).exists()
+        self.resource.status = DataResource.Status.INACTIVE
+        self.resource.save(update_fields=["status"])
+        refused = self._deletion_post(
+            url + "restore-project/",
+            {
+                "versionNumber": 1,
+                "name": "全部失效",
+                "unavailableResourcePolicy": "skip",
+            },
+        )
+        assert refused.status_code == 400
+        assert not WorkspaceScene.objects.filter(name="全部失效").exists()
+
+        orphan = WorkspaceScene.objects.create(
+            owner=self.user, kind="project", name="无专题独立工程"
+        )
+        deleted = self._deletion_post(
+            f"/api/catalog/workspaces/{orphan.pk}/", {"action": "delete"}
+        )
+        assert deleted.status_code == 200
+        assert not WorkspaceScene.objects.filter(pk=orphan.pk).exists()
 
     def test_create_update_version_publish_preview_and_delete(self):
         group = {"id": "manual-group", "isManual": True, "children": []}
@@ -598,6 +772,10 @@ class MapCompositionApiTests(TestCase):
             1,
         )
         self.assertFalse(response.json()["items"][0]["canEditLayout"])
+        detail = self.client.get(
+            f"/api/catalog/map-compositions/{composition.id}/"
+        ).json()
+        self.assertNotIn("editingWorkspaceSnapshot", detail)
 
     def test_platform_admin_can_manage_every_users_draft(self):
         platform_group = Group.objects.get(name="平台管理员")

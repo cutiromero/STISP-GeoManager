@@ -179,7 +179,24 @@ def map_composition_detail(request, composition_id: int):
     if request.method == "GET":
         if not has_feature_perm(request.user, "catalog.view_mapcomposition"):
             return feature_denied_response(request.user)
-        return JsonResponse(_serialize_composition(composition, request.user))
+        result = _serialize_composition(composition, request.user)
+        if result["canEditLayout"]:
+            from apps.catalog.share_access import check_snapshot
+            from apps.compute.packages import ComputeError
+
+            latest = next(iter(composition.versions.all()), None)
+            snapshot = (
+                latest.workspace_snapshot
+                if latest is not None
+                else composition.source_workspace_snapshot
+            )
+            try:
+                result["editingWorkspaceSnapshot"] = check_snapshot(
+                    snapshot, request.user, composition.project_tag_id
+                )
+            except ComputeError as error:
+                result["editingWorkspaceError"] = str(error)
+        return JsonResponse(result)
 
     if not _user_can_manage(composition, request.user):
         return JsonResponse({"detail": "出图稿不存在"}, status=404)
@@ -559,10 +576,16 @@ def restore_map_composition_project(request, composition_id: int):
     snapshot, warnings = _workspace_snapshot_for_user(
         version.workspace_snapshot, request.user
     )
-    if warnings and policy == "fail":
+    if warnings and (
+        policy == "fail" or not any(group["children"] for group in snapshot["groups"])
+    ):
         return JsonResponse(
             {
-                "detail": "专题版本包含当前用户不可访问或已失效的数据资源",
+                "detail": (
+                    "专题版本包含当前用户不可访问或已失效的数据资源"
+                    if policy == "fail"
+                    else "专题版本没有可恢复的图层，未创建工程"
+                ),
                 "warnings": warnings,
             },
             status=400,
@@ -875,6 +898,7 @@ def _serialize_composition(composition: MapComposition, request_user) -> dict[st
         "projectTagId": composition.project_tag_id,
         "projectId": composition.project_id,
         "projectName": composition.project.name,
+        "sourceProjectStatus": composition.project.status,
         "name": composition.name,
         "description": composition.description,
         "status": composition.status,
@@ -1079,7 +1103,9 @@ def _workspace_snapshot_for_user(
         if isinstance(item.get("id"), int)
     }
     accessible_ids = set(
-        DataResource.objects.filter(id__in=referenced_ids)
+        DataResource.objects.filter(
+            id__in=referenced_ids, status=DataResource.Status.ACTIVE
+        )
         .filter(resource_access_filter(user))
         .values_list("id", flat=True)
     )

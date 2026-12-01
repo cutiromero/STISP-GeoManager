@@ -402,7 +402,10 @@ export default function MapCompositionEditor({
           widthPx: pixels.width,
           heightPx: pixels.height,
           note: versionNote.trim(),
-          workspaceSnapshot,
+          workspaceSnapshot: {
+            ...workspaceSnapshot,
+            basemapId: layout.basemapId ?? selectedMapBasemap(map),
+          },
           expectedUpdatedAt: exportUpdatedAt,
         },
       );

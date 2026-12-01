@@ -8,8 +8,10 @@ import pytest
 import rasterio
 from rasterio.transform import from_origin
 from PIL import Image
+from apps.catalog.models import DataResource
 from apps.core.storage import raster_processed_path, raster_source_path
 from apps.projects.context import project_scope, ProjectScope
+from apps.raster.models import RasterDataset
 from apps.raster.services.importer import import_raster_file
 from apps.raster.services.renderer import (
     register_tile_style,
@@ -20,6 +22,56 @@ from tests.integration.test_compute import setup_compute  # noqa:F401
 
 # ruff:noqa:F811
 pytestmark = pytest.mark.django_db
+
+
+def test_preprocessing_reuses_legacy_resource_and_dataset(setup_compute):
+    project = setup_compute["project"]
+    owner = setup_compute["owner"]
+    with project_scope(ProjectScope((project.pk,), project.pk, owner.pk)):
+        source = raster_source_path("sample.tif")
+        source.parent.mkdir(parents=True, exist_ok=True)
+        with rasterio.open(
+            source,
+            "w",
+            driver="GTiff",
+            width=4,
+            height=4,
+            count=1,
+            dtype="uint8",
+            crs="EPSG:4326",
+            transform=from_origin(80, 40, 0.001, 0.001),
+        ) as target:
+            target.write(np.arange(16, dtype="uint8").reshape(4, 4), 1)
+        original_bytes = source.read_bytes()
+        resource = DataResource.objects.create(
+            name="旧版验收栅格",
+            code="legacy-sample",
+            data_type="raster",
+            storage_path=source.name,
+            maintainer=owner,
+            owner_only=True,
+        )
+        legacy = RasterDataset.objects.create(
+            name=resource.name,
+            code=resource.code,
+            data_resource=resource,
+            source_relative_path=source.name,
+            status=RasterDataset.Status.READY,
+        )
+
+        processed = import_raster_file(source, name=resource.name, uploader_id=owner.pk)
+
+        assert (processed.pk, processed.data_resource_id, processed.code) == (
+            legacy.pk,
+            resource.pk,
+            resource.code,
+        )
+        assert processed.map_layer.data_resource_id == resource.pk
+        assert processed.band_count == 1
+        assert raster_processed_path(processed.processed_relative_path).is_file()
+        resource.refresh_from_db()
+        assert resource.owner_only
+        assert source.read_bytes() == original_bytes
 
 
 def test_native_large_classification_import_keeps_detail_with_bounded_tiles(

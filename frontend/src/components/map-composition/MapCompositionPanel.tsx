@@ -10,7 +10,7 @@ import {
   Segmented,
   Select,
 } from "antd";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import type {
@@ -32,6 +32,8 @@ interface Props {
   onRestored: (project: WorkspaceScene) => void | Promise<void>;
   onChanged: (composition: MapComposition) => void;
   onDeleted: (compositionId: number) => void;
+  previewRequest?: MapComposition | null;
+  onPreviewRequestHandled?: () => void;
 }
 
 interface PublishValues {
@@ -56,6 +58,8 @@ export default function MapCompositionPanel({
   onRestored,
   onChanged,
   onDeleted,
+  previewRequest,
+  onPreviewRequestHandled,
 }: Props) {
   const { message, notification } = App.useApp();
   const { i18n } = useTranslation();
@@ -84,31 +88,40 @@ export default function MapCompositionPanel({
     [previewUrl],
   );
 
-  async function preview(composition: MapComposition) {
-    const version = composition.currentVersion;
-    if (!composition.canPreview || !version) return;
-    try {
-      const result = await api.downloadMapCompositionVersion(
-        composition.id,
-        version.versionNumber,
-        "preview",
-      );
-      const nextUrl = URL.createObjectURL(result.blob);
-      setPreviewUrl((current) => {
-        if (current) URL.revokeObjectURL(current);
-        return nextUrl;
-      });
-      setPreviewTitle(`${composition.name} / V${version.versionNumber}`);
-    } catch (error) {
-      message.error(
-        error instanceof Error
-          ? error.message
-          : english
-            ? "Failed to preview thematic map"
-            : "专题图预览失败",
-      );
-    }
-  }
+  const preview = useCallback(
+    async (composition: MapComposition) => {
+      const version = composition.currentVersion;
+      if (!composition.canPreview || !version) return;
+      try {
+        const result = await api.downloadMapCompositionVersion(
+          composition.id,
+          version.versionNumber,
+          "preview",
+        );
+        const nextUrl = URL.createObjectURL(result.blob);
+        setPreviewUrl((current) => {
+          if (current) URL.revokeObjectURL(current);
+          return nextUrl;
+        });
+        setPreviewTitle(`${composition.name} / V${version.versionNumber}`);
+      } catch (error) {
+        message.error(
+          error instanceof Error
+            ? error.message
+            : english
+              ? "Failed to preview thematic map"
+              : "专题图预览失败",
+        );
+      }
+    },
+    [english, message],
+  );
+
+  useEffect(() => {
+    if (!previewRequest) return;
+    void preview(previewRequest);
+    onPreviewRequestHandled?.();
+  }, [onPreviewRequestHandled, preview, previewRequest]);
 
   async function download(composition: MapComposition) {
     const version = composition.currentVersion;
@@ -203,7 +216,7 @@ export default function MapCompositionPanel({
   }
 
   function openRestore(composition: MapComposition) {
-    const version = composition.publishedVersion ?? composition.currentVersion;
+    const version = composition.currentVersion ?? composition.publishedVersion;
     if (!version) return;
     setRestoringComposition(composition);
     restoreForm.setFieldsValue({

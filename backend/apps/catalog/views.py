@@ -655,11 +655,11 @@ def workspace_detail(request, workspace_id: int):
         target_id = scene.id
         target_code = scene.kind
         kind_label = _workspace_kind_label(scene.kind)
-        _delete_workspace_scene(scene)
+        deleted = _delete_workspace_scene(scene)
         log_operation(
             request.user,
             "工作台",
-            f"删除{kind_label}",
+            f"删除{kind_label}" if deleted else f"停用{kind_label}",
             "success",
             name,
             request,
@@ -668,7 +668,7 @@ def workspace_detail(request, workspace_id: int):
             target_code=target_code,
             target_name=name,
         )
-        return JsonResponse({"detail": f"{kind_label}已删除"})
+        return _workspace_deletion_response(deleted)
     values = _workspace_payload(payload, partial=True)
     if isinstance(values, JsonResponse):
         return values
@@ -1007,6 +1007,17 @@ def _delete_workspace_scene(scene: WorkspaceScene) -> bool:
         return False
 
 
+def _workspace_deletion_response(deleted: bool):
+    if deleted:
+        return JsonResponse({"detail": "工程已删除"})
+    return JsonResponse(
+        {
+            "detail": "工程已从工作台移除，关联专题和版本已保留",
+            "retainedForTopics": True,
+        }
+    )
+
+
 def _delete_admin_workspace(request, scene: WorkspaceScene, payload: dict[str, Any]):
     confirmation = str(payload.get("confirmationName", "")).strip()
     if confirmation != scene.name:
@@ -1014,11 +1025,13 @@ def _delete_admin_workspace(request, scene: WorkspaceScene, payload: dict[str, A
     name = scene.name
     target_id = scene.id
     target_code = scene.kind
-    _delete_workspace_scene(scene)
+    deleted = _delete_workspace_scene(scene)
     log_operation(
         request.user,
         "数据管理",
-        f"删除{_workspace_kind_label(target_code)}",
+        f"删除{_workspace_kind_label(target_code)}"
+        if deleted
+        else f"停用{_workspace_kind_label(target_code)}",
         "success",
         name,
         request,
@@ -1027,7 +1040,7 @@ def _delete_admin_workspace(request, scene: WorkspaceScene, payload: dict[str, A
         target_code=target_code,
         target_name=name,
     )
-    return JsonResponse({"detail": f"{_workspace_kind_label(target_code)}已删除"})
+    return _workspace_deletion_response(deleted)
 
 
 def _can_open_workspace_admin(user) -> bool:

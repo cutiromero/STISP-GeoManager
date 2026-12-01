@@ -330,7 +330,18 @@ def test_manans_binary_map_retains_acquisition_date_and_original_display(
         },
     )
     path = tmp_path / "display.tif"
-    path.touch()
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=2,
+        height=2,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:3857",
+        transform=from_bounds(9600000, 5100000, 9700000, 5300000, 2, 2),
+    ) as display:
+        display.write(np.array([[0, 1], [1, 0]], dtype="uint8"), 1)
     monkeypatch.setattr(renderer, "raster_processed_path", lambda _: path)
     with project_scope(ProjectScope((project.pk,), project.pk, admin.pk)):
         raw.name = "玛纳斯原始影像 · T45TUJ"

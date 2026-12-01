@@ -285,18 +285,30 @@ export default function AdminWorkspaceManagementPage({
       return;
     }
     try {
-      await api.updateAdminWorkspace(item.id, {
+      const result = await api.updateAdminWorkspace(item.id, {
         expectedUpdatedAt: item.updatedAt,
         action: "delete",
         confirmationName,
       });
-      setData((current) => ({
-        ...current,
-        items: current.items.filter((entry) => entry.id !== item.id),
-        total: Math.max(current.total - 1, 0),
-      }));
+      const retained = result && "detail" in result && result.retainedForTopics;
+      if (retained) {
+        await loadItems(filters);
+      } else {
+        setData((current) => ({
+          ...current,
+          items: current.items.filter((entry) => entry.id !== item.id),
+          total: Math.max(current.total - 1, 0),
+        }));
+      }
       notifyWorkspaceInventoryChanged("workspace");
-      message.success(l(`${label}已删除`, `${label} deleted`));
+      message.success(
+        retained
+          ? l(
+              "工程已从工作台移除，关联专题和版本已保留",
+              "Project removed from the workbench. Related thematic maps and versions were kept.",
+            )
+          : l(`${label}已删除`, `${label} deleted`),
+      );
     } catch (error) {
       message.error(
         error instanceof Error ? error.message : l("删除失败", "Delete failed"),

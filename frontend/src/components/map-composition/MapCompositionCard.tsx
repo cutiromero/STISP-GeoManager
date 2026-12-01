@@ -93,6 +93,11 @@ export default function MapCompositionCard({
         </div>
         <small>
           {english ? "Source" : "来源"}：{composition.projectName}
+          {composition.sourceProjectStatus === "inactive"
+            ? english
+              ? " (inactive)"
+              : "（已停用）"
+            : null}
         </small>
         <small>
           {english ? "Owner" : "所属"}：
