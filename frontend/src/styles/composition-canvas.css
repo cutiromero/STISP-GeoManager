@@ -1,21 +1,30 @@
 .composition-canvas {
+  display: flex;
+  flex: 1;
   width: 100%;
   min-width: 0;
+  min-height: 320px;
+  flex-direction: column;
+  border: 1px solid #d6e2ec;
+  border-radius: 6px;
 }
+
 .composition-canvas-tools {
   padding: 8px;
   background: #fff;
   border-bottom: 1px solid #d6e2ec;
 }
 .composition-canvas-scroll {
+  display: flex;
+  align-items: flex-start;
   overflow: auto;
-  padding: 24px;
+  padding: 20px;
   background: #e8edf3;
-  max-height: 62vh;
 }
 .composition-editable-paper {
   position: relative;
-  min-width: 280px;
+  flex-shrink: 0;
+  margin-inline: auto;
   box-shadow: 0 4px 20px #182d4826;
   overflow: hidden;
 }
@@ -69,6 +78,9 @@
   padding: 10px;
   display: grid;
   gap: 8px;
+  align-content: start;
+  overflow: auto;
+  border-inline-start: 1px solid #d6e2ec;
   background: #fff;
 }
 .composition-selection-properties fieldset {
@@ -77,4 +89,70 @@
   padding: 0;
   display: grid;
   gap: 6px;
+}
+
+.composition-canvas-workspace {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 270px);
+}
+
+.composition-selection-properties legend {
+  padding: 0;
+  font-weight: 600;
+}
+
+.composition-selection-properties details > summary {
+  cursor: pointer;
+  margin-bottom: 4px;
+}
+
+.composition-frame-status {
+  position: absolute;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 4px;
+  margin: 4px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: #f1f6fa;
+  color: #254a61;
+  font-size: 12px;
+}
+
+.composition-frame-status[role="alert"] {
+  background: #fff1f0;
+  color: #8d2922;
+}
+
+.composition-advanced-actions {
+  max-width: min(340px, calc(100vw - 72px));
+}
+
+@media (max-width: 720px) {
+  .map-composition-editor {
+    height: auto;
+  }
+
+  .composition-canvas-workspace {
+    display: block;
+  }
+
+  .composition-canvas-scroll {
+    min-height: 230px;
+    max-height: 56dvh;
+    padding: 10px;
+  }
+
+  .composition-selection-properties {
+    border-inline-start: 0;
+    border-top: 1px solid #d6e2ec;
+  }
+
+  .composition-bounds-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }

@@ -6,16 +6,17 @@ import {
   drawNorthArrow,
   drawTextElement,
   pixelBox,
+  type PixelBox,
 } from "./canvasElements";
 import { drawGrid, drawOverviewExtent } from "./canvasGrid";
 import { drawScaleBar } from "./canvasScale";
 import type { CompositionLegendItem } from "./legend";
-import type { MapCompositionLayout } from "./layout";
+import type { MapBounds, MapCompositionLayout } from "./layout";
 import { isBoxWithinPage } from "./layoutGeometry";
 import {
   boundsImagePlan,
   fitOverviewBounds,
-  renderBoundsImage,
+  renderBoundsImageBlob,
 } from "./mapImage";
 
 export interface CompositionIssue {
@@ -27,7 +28,94 @@ export interface CompositionRenderOptions {
   outputDpi?: number;
   mapDpi?: number;
   signal?: AbortSignal;
-  imageCache?: Map<string, Blob>;
+}
+
+export type CompositionPreviewFrameId = "mapFrame" | "overview";
+
+export interface CompositionMapFrame {
+  bounds: MapBounds;
+  width: number;
+  height: number;
+  key: string;
+}
+
+type FrameImages = Partial<
+  Record<CompositionPreviewFrameId, CanvasImageSource>
+>;
+
+function mapFrame(
+  bounds: MapBounds,
+  width: number,
+  height: number,
+  basemapId: MapCompositionLayout["basemapId"],
+): CompositionMapFrame {
+  const pixelWidth = Math.ceil(width);
+  const pixelHeight = Math.ceil(height);
+  return {
+    bounds,
+    width: pixelWidth,
+    height: pixelHeight,
+    key: JSON.stringify([bounds, pixelWidth, pixelHeight, basemapId]),
+  };
+}
+
+function displayedBounds(frame: CompositionMapFrame): MapBounds {
+  return boundsImagePlan(frame.bounds, frame.width, frame.height).bounds;
+}
+
+export function getCompositionMapFrames(
+  layout: MapCompositionLayout,
+  mapDpi: number,
+) {
+  const mapPxPerMm = mapDpi / 25.4;
+  const main = pixelBox(layout.mapFrame, mapPxPerMm);
+  const map = mapFrame(
+    layout.mapFrame.bounds,
+    main.width,
+    main.height,
+    layout.basemapId,
+  );
+  if (!layout.overview.enabled) return { mapFrame: map };
+
+  const box = pixelBox(layout.overview, mapPxPerMm);
+  const bounds = fitOverviewBounds(
+    layout.overview.bounds,
+    displayedBounds(map),
+    box.width,
+    box.height,
+  );
+  return {
+    mapFrame: map,
+    overview: mapFrame(bounds, box.width, box.height, layout.basemapId),
+  };
+}
+
+export function renderCompositionMapFrame(
+  map: MapboxMap,
+  frame: CompositionMapFrame,
+  basemapId: MapCompositionLayout["basemapId"],
+  accessToken?: string,
+  signal?: AbortSignal,
+): Promise<Blob> {
+  return renderBoundsImageBlob(
+    map,
+    frame.bounds,
+    frame.width,
+    frame.height,
+    accessToken,
+    signal,
+    basemapId,
+  );
+}
+
+export function drawCompositionPreview(
+  canvas: HTMLCanvasElement,
+  layout: MapCompositionLayout,
+  legendItems: CompositionLegendItem[],
+  images: FrameImages,
+  dpi: number,
+): void {
+  drawComposition(canvas, layout, legendItems, images, dpi, dpi);
 }
 
 export async function renderCompositionPng(
@@ -39,152 +127,107 @@ export async function renderCompositionPng(
 ): Promise<Blob> {
   const dpi = options.outputDpi ?? layout.page.dpi;
   const mapDpi = options.mapDpi ?? dpi;
+  const frames = getCompositionMapFrames(layout, mapDpi);
+  validateOutputSize(
+    Math.round((layout.page.widthMm * dpi) / 25.4),
+    Math.round((layout.page.heightMm * dpi) / 25.4),
+  );
+  await waitForStyleLoad(map, undefined, options.signal);
+
+  async function imageFor(frame: CompositionMapFrame) {
+    const blob = await renderCompositionMapFrame(
+      map,
+      frame,
+      layout.basemapId,
+      accessToken,
+      options.signal,
+    );
+    return createImageBitmap(blob);
+  }
+
+  const mainImage = await imageFor(frames.mapFrame);
+  let overviewImage: ImageBitmap | undefined;
+  try {
+    if (frames.overview) overviewImage = await imageFor(frames.overview);
+    const canvas = document.createElement("canvas");
+    drawComposition(
+      canvas,
+      layout,
+      legendItems,
+      { mapFrame: mainImage, overview: overviewImage },
+      dpi,
+      mapDpi,
+    );
+    return await canvasBlob(canvas);
+  } finally {
+    mainImage.close();
+    overviewImage?.close();
+  }
+}
+
+function drawFrameImage(
+  context: CanvasRenderingContext2D,
+  image: CanvasImageSource | undefined,
+  box: PixelBox,
+) {
+  if (!image) return;
+  context.save();
+  context.beginPath();
+  context.rect(box.x, box.y, box.width, box.height);
+  context.clip();
+  context.drawImage(image, box.x, box.y, box.width, box.height);
+  context.restore();
+}
+
+function drawComposition(
+  canvas: HTMLCanvasElement,
+  layout: MapCompositionLayout,
+  legendItems: CompositionLegendItem[],
+  images: FrameImages,
+  dpi: number,
+  mapDpi: number,
+) {
   const pxPerMm = dpi / 25.4;
-  const mapPxPerMm = mapDpi / 25.4;
   const width = Math.round(layout.page.widthMm * pxPerMm);
   const height = Math.round(layout.page.heightMm * pxPerMm);
   validateOutputSize(width, height);
-  await waitForStyleLoad(map, undefined, options.signal);
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  if (canvas.width !== width) canvas.width = width;
+  if (canvas.height !== height) canvas.height = height;
   const context = canvas.getContext("2d");
   if (!context) throw new Error("浏览器不支持专题图画布");
+  context.clearRect(0, 0, width, height);
   context.fillStyle = layout.page.backgroundColor;
   context.fillRect(0, 0, width, height);
 
-  async function imageFor(
-    bounds: [number, number, number, number],
-    targetWidth: number,
-    targetHeight: number,
-  ) {
-    const key = JSON.stringify([
-      bounds,
-      targetWidth,
-      targetHeight,
-      map.getStyle?.(),
-      layout.basemapId,
-    ]);
-    const cached = options.imageCache?.get(key);
-    if (cached) return createImageBitmap(cached);
-    const result = await renderBoundsImage(
-      map,
-      bounds,
-      targetWidth,
-      targetHeight,
-      accessToken,
-      options.signal,
-      layout.basemapId,
-    );
-    if (options.imageCache) {
-      const buffer = document.createElement("canvas");
-      buffer.width = result.width;
-      buffer.height = result.height;
-      buffer.getContext("2d")!.drawImage(result, 0, 0);
-      const blob = await canvasBlob(buffer);
-      if (options.imageCache.size >= 4)
-        options.imageCache.delete(options.imageCache.keys().next().value!);
-      options.imageCache.set(key, blob);
-    }
-    return result;
-  }
-
-  const mainRenderBox = pixelBox(layout.mapFrame, mapPxPerMm);
-  const mainBounds = boundsImagePlan(
-    layout.mapFrame.bounds,
-    Math.ceil(mainRenderBox.width),
-    Math.ceil(mainRenderBox.height),
-  ).bounds;
+  const frames = getCompositionMapFrames(layout, mapDpi);
+  const mainBounds = displayedBounds(frames.mapFrame);
   for (const id of elementOrder(layout)) {
     const element = elementBox(layout, id);
     if (element?.enabled === false) continue;
     if (id === "mapFrame") {
-      const mapBox = pixelBox(layout.mapFrame, pxPerMm);
-      const mapRenderBox = pixelBox(layout.mapFrame, mapPxPerMm);
-      const mapImage = await imageFor(
-        layout.mapFrame.bounds,
-        Math.ceil(mapRenderBox.width),
-        Math.ceil(mapRenderBox.height),
-      );
-      try {
-        context.save();
-        context.beginPath();
-        context.rect(mapBox.x, mapBox.y, mapBox.width, mapBox.height);
-        context.clip();
-        context.drawImage(
-          mapImage,
-          mapBox.x,
-          mapBox.y,
-          mapBox.width,
-          mapBox.height,
-        );
-        context.restore();
-      } finally {
-        mapImage.close();
-      }
-      drawGrid(context, mapBox, mainBounds, layout.grid, pxPerMm);
+      const box = pixelBox(layout.mapFrame, pxPerMm);
+      drawFrameImage(context, images.mapFrame, box);
+      drawGrid(context, box, mainBounds, layout.grid, pxPerMm);
       context.strokeStyle = layout.mapFrame.borderColor;
       context.lineWidth = Math.max(
         1,
         layout.mapFrame.borderWidthPt * 0.352778 * pxPerMm,
       );
-      context.strokeRect(mapBox.x, mapBox.y, mapBox.width, mapBox.height);
+      context.strokeRect(box.x, box.y, box.width, box.height);
     } else if (id === "overview") {
-      if (layout.overview.enabled) {
-        const overviewBox = pixelBox(layout.overview, pxPerMm);
-        const overviewRenderBox = pixelBox(layout.overview, mapPxPerMm);
-        const overviewBounds = fitOverviewBounds(
-          layout.overview.bounds,
-          mainBounds,
-          overviewRenderBox.width,
-          overviewRenderBox.height,
-        );
-        const overviewImage = await imageFor(
-          overviewBounds,
-          Math.ceil(overviewRenderBox.width),
-          Math.ceil(overviewRenderBox.height),
-        );
-        try {
-          context.save();
-          context.beginPath();
-          context.rect(
-            overviewBox.x,
-            overviewBox.y,
-            overviewBox.width,
-            overviewBox.height,
-          );
-          context.clip();
-          context.drawImage(
-            overviewImage,
-            overviewBox.x,
-            overviewBox.y,
-            overviewBox.width,
-            overviewBox.height,
-          );
-          context.restore();
-        } finally {
-          overviewImage.close();
-        }
-        context.strokeStyle = "#475569";
-        context.lineWidth = Math.max(1, pxPerMm * 0.3);
-        context.strokeRect(
-          overviewBox.x,
-          overviewBox.y,
-          overviewBox.width,
-          overviewBox.height,
-        );
-        drawOverviewExtent(
-          context,
-          overviewBox,
-          boundsImagePlan(
-            overviewBounds,
-            Math.ceil(overviewRenderBox.width),
-            Math.ceil(overviewRenderBox.height),
-          ).bounds,
-          mainBounds,
-          layout.overview.borderColor,
-        );
-      }
+      if (!frames.overview) continue;
+      const box = pixelBox(layout.overview, pxPerMm);
+      drawFrameImage(context, images.overview, box);
+      context.strokeStyle = "#475569";
+      context.lineWidth = Math.max(1, pxPerMm * 0.3);
+      context.strokeRect(box.x, box.y, box.width, box.height);
+      drawOverviewExtent(
+        context,
+        box,
+        displayedBounds(frames.overview),
+        mainBounds,
+        layout.overview.borderColor,
+      );
     } else if (["title", "subtitle", "source", "note"].includes(id)) {
       drawTextElement(
         context,
@@ -208,7 +251,6 @@ export async function renderCompositionPng(
       if (text) drawTextElement(context, text, pxPerMm);
     }
   }
-  return canvasBlob(canvas);
 }
 
 export function compositionIssues(

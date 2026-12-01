@@ -149,6 +149,30 @@ interface SpatialQueryContext {
   };
 }
 
+function describeCompositionSources(
+  snapshot: WorkspaceSceneSnapshot,
+  english: boolean,
+) {
+  const sources = new Set(
+    (snapshot.groups ?? [])
+      .flatMap(
+        (group) =>
+          group.children?.map((layer) =>
+            layer.sourceResource?.source?.trim(),
+          ) ?? [],
+      )
+      .filter(Boolean),
+  );
+  if (!sources.size) {
+    return english
+      ? "Data sources: platform resources"
+      : "数据来源：平台已加载数据资源";
+  }
+  return english
+    ? `Data sources: ${Array.from(sources).join(", ")}`
+    : `数据来源：${Array.from(sources).join("、")}`;
+}
+
 function rasterDataLoadProgress(job: RasterJob, english = false) {
   const percent =
     job.status === "ready"
@@ -782,6 +806,8 @@ function MapWorkspace() {
   const [compositionSource, setCompositionSource] = useState<{
     snapshot: WorkspaceSceneSnapshot;
     groups: LoadedLayerGroup[];
+    status: "loading" | "ready" | "error";
+    error?: string;
   } | null>(null);
   const compositionOpenSequence = useRef(0);
   useEffect(
@@ -956,7 +982,7 @@ function MapWorkspace() {
   const updateCompositionLayer = useCallback<LayerContextValue["updateLayer"]>(
     (groupId, layerId, update) => {
       setCompositionSource((current) => {
-        if (!current) return current;
+        if (!current || current.status !== "ready") return current;
         return {
           ...current,
           groups: current.groups.map((group) =>
@@ -979,7 +1005,7 @@ function MapWorkspace() {
     map: compositionMap,
     scope: `${user?.id ?? "anonymous"}:${getActiveProject()}:composition:${editingComposition?.id ?? ""}`,
     enabled:
-      Boolean(compositionSource) &&
+      compositionSource?.status === "ready" &&
       permissions.canQueryData &&
       permissions.canLoadVectorLayer,
     groups: compositionSource?.groups ?? [],
@@ -1030,20 +1056,6 @@ function MapWorkspace() {
     spatialTargetResource,
     spatialTargetLayerId,
   ]);
-  const compositionSourceText = useMemo(() => {
-    const sources = new Set(
-      allLayers
-        .map((layer) => layer.sourceResource.source?.trim())
-        .filter((value): value is string => Boolean(value)),
-    );
-    return sources.size > 0
-      ? english
-        ? `Data sources: ${Array.from(sources).join(", ")}`
-        : `数据来源：${Array.from(sources).join("、")}`
-      : english
-        ? "Data sources: resources loaded by the platform"
-        : "数据来源：平台已加载数据资源";
-  }, [allLayers, english]);
   const compositionFallbackBounds = useMemo<MapBounds>(
     () => boundsFromUnknown(currentMapView?.bounds, [50, 35, 100, 48]),
     [currentMapView?.bounds],
@@ -2808,6 +2820,61 @@ function MapWorkspace() {
     saveWorkspace,
   };
 
+  const restoreCompositionSource = useCallback(
+    async (snapshot: WorkspaceSceneSnapshot, check: () => void) => {
+      try {
+        const restored = await restoreWorkspaceGroups({
+          savedGroups: snapshot.groups,
+          canQueryData: permissions.canQueryData,
+          canLoadVectorLayer: permissions.canLoadVectorLayer,
+          canLoadRasterLayer: permissions.canLoadRasterLayer,
+          queryResultLimit: bootstrap.limits.queryResultLimit,
+          notification,
+          checkScope: check,
+        });
+        check();
+        if (restored.issues.length) {
+          throw new Error(
+            english
+              ? `Could not load thematic map layers: ${restored.issues.map((issue) => issue.layerName).join(", ")}`
+              : `专题图层无法加载：${restored.issues.map((issue) => `${issue.layerName}（${issue.reason}）`).join("、")}`,
+          );
+        }
+        setCompositionSource({
+          snapshot,
+          groups: restored.groups,
+          status: "ready",
+        });
+      } catch (error) {
+        if (isAbortError(error)) return;
+        try {
+          check();
+        } catch {
+          return;
+        }
+        setCompositionSource({
+          snapshot,
+          groups: [],
+          status: "error",
+          error:
+            error instanceof Error
+              ? error.message
+              : english
+                ? "Could not load thematic map layers"
+                : "专题图层无法加载",
+        });
+      }
+    },
+    [
+      bootstrap.limits.queryResultLimit,
+      english,
+      notification,
+      permissions.canLoadRasterLayer,
+      permissions.canLoadVectorLayer,
+      permissions.canQueryData,
+    ],
+  );
+
   const handleOpenMapComposition = useCallback(
     async (composition: MapComposition) => {
       const sequence = ++compositionOpenSequence.current;
@@ -2817,7 +2884,6 @@ function MapWorkspace() {
         if (sequence !== compositionOpenSequence.current)
           throw new DOMException("专题已切换", "AbortError");
       };
-
       if (!composition.canEditLayout) {
         setActiveLeftPanel("topics");
         setMobileMapPanel("left");
@@ -2842,26 +2908,10 @@ function MapWorkspace() {
                 : "专题没有可读取的编辑快照"),
           );
         }
-        const restored = await restoreWorkspaceGroups({
-          savedGroups: snapshot.groups,
-          canQueryData: permissions.canQueryData,
-          canLoadVectorLayer: permissions.canLoadVectorLayer,
-          canLoadRasterLayer: permissions.canLoadRasterLayer,
-          queryResultLimit: bootstrap.limits.queryResultLimit,
-          notification,
-          checkScope: check,
-        });
-        check();
-        if (restored.issues.length) {
-          throw new Error(
-            english
-              ? `Could not load thematic map layers: ${restored.issues.map((issue) => issue.layerName).join(", ")}`
-              : `专题图层无法加载：${restored.issues.map((issue) => `${issue.layerName}（${issue.reason}）`).join("、")}`,
-          );
-        }
         setCompositionMap(null);
-        setCompositionSource({ snapshot, groups: restored.groups });
+        setCompositionSource({ snapshot, groups: [], status: "loading" });
         setEditingComposition(detail);
+        void restoreCompositionSource(snapshot, check);
         return true;
       } catch (error) {
         if (!isAbortError(error)) {
@@ -2876,15 +2926,7 @@ function MapWorkspace() {
         return false;
       }
     },
-    [
-      bootstrap.limits.queryResultLimit,
-      english,
-      message,
-      notification,
-      permissions.canLoadRasterLayer,
-      permissions.canLoadVectorLayer,
-      permissions.canQueryData,
-    ],
+    [english, message, restoreCompositionSource],
   );
 
   const handleCreateMapComposition = useCallback(
@@ -2917,7 +2959,11 @@ function MapWorkspace() {
           suffix += 1;
         }
         const created = await mapCompositions.create(scene.id, name, {
-          ...defaultCompositionLayout(name, bounds, compositionSourceText),
+          ...defaultCompositionLayout(
+            name,
+            bounds,
+            describeCompositionSources(snapshot, english),
+          ),
           basemapId: snapshot.basemapId as ReturnType<
             typeof selectedMapBasemap
           >,
@@ -2940,7 +2986,6 @@ function MapWorkspace() {
     },
     [
       compositionFallbackBounds,
-      compositionSourceText,
       english,
       handleOpenMapComposition,
       mapCompositions,
@@ -2950,19 +2995,51 @@ function MapWorkspace() {
     ],
   );
 
+  const promptedCompositionProject = useRef("");
   useEffect(() => {
     const compositionIdText = searchParams.get("compositionId")?.trim();
     if (!compositionIdText) {
       loadedCompositionIdRef.current = null;
+      promptedCompositionProject.current = "";
       return;
     }
     const compositionId = Number(compositionIdText);
-    if (!Number.isInteger(compositionId) || compositionId <= 0) {
+    if (!Number.isSafeInteger(compositionId) || compositionId <= 0) {
       message.warning(
         english ? "Invalid thematic-map parameter" : "专题参数无效",
       );
       return;
     }
+    const requestedProject = searchParams.get("projectTagId");
+    if (
+      projectContext &&
+      requestedProject &&
+      requestedProject !== projectContext.current
+    ) {
+      const key = `${projectContext.current}:${requestedProject}:${compositionId}`;
+      if (
+        !projectContext.projects.length ||
+        promptedCompositionProject.current === key
+      )
+        return;
+      promptedCompositionProject.current = key;
+      if (
+        projectContext.projects.some(
+          (project) =>
+            project.isActive && String(project.id) === requestedProject,
+        )
+      ) {
+        projectContext.choose(requestedProject);
+      } else {
+        message.warning(
+          english
+            ? "You cannot access this thematic map’s project."
+            : "当前账号无法访问该专题所属项目。",
+        );
+      }
+      return;
+    }
+    promptedCompositionProject.current = "";
     if (loadedCompositionIdRef.current === compositionId) {
       return;
     }
@@ -2970,10 +3047,19 @@ function MapWorkspace() {
     api
       .mapComposition(compositionId)
       .then(async (composition) => {
-        if (!(await handleOpenMapComposition(composition)))
+        if (loadedCompositionIdRef.current !== compositionId) return;
+        if (
+          !(await handleOpenMapComposition(composition)) &&
+          loadedCompositionIdRef.current === compositionId
+        )
           loadedCompositionIdRef.current = null;
       })
       .catch((error) => {
+        if (
+          isAbortError(error) ||
+          loadedCompositionIdRef.current !== compositionId
+        )
+          return;
         loadedCompositionIdRef.current = null;
         message.error(
           error instanceof Error
@@ -2983,7 +3069,13 @@ function MapWorkspace() {
               : "专题加载失败",
         );
       });
-  }, [english, handleOpenMapComposition, message, searchParams]);
+  }, [
+    english,
+    handleOpenMapComposition,
+    message,
+    projectContext,
+    searchParams,
+  ]);
 
   const handleLoadMapCompositionSource = useCallback(
     async (composition: MapComposition) => {
@@ -3463,22 +3555,24 @@ function MapWorkspace() {
       </div>
       {editingComposition && compositionSource && (
         <Suspense fallback={null}>
-          <div className="workspace-composition-source" aria-hidden inert>
-            <MapCanvas
-              key={editingComposition.id}
-              bootstrap={compositionBootstrap}
-              basemapPreferenceScope="thematic-editor"
-              toolbarContainer={null}
-              initialViewState={compositionSource.snapshot.mapView}
-              loadedLayers={compositionLayers}
-              drawMode={null}
-              spatialFilter={null}
-              layerExtentOverlays={[]}
-              onDrawComplete={handleDrawComplete}
-              onMapReady={setCompositionMap}
-              onMapError={handleMapError}
-            />
-          </div>
+          {compositionSource.status === "ready" && (
+            <div className="workspace-composition-source" aria-hidden inert>
+              <MapCanvas
+                key={editingComposition.id}
+                bootstrap={compositionBootstrap}
+                basemapPreferenceScope="thematic-editor"
+                toolbarContainer={null}
+                initialViewState={compositionSource.snapshot.mapView}
+                loadedLayers={compositionLayers}
+                drawMode={null}
+                spatialFilter={null}
+                layerExtentOverlays={[]}
+                onDrawComplete={handleDrawComplete}
+                onMapReady={setCompositionMap}
+                onMapError={handleMapError}
+              />
+            </div>
+          )}
           <MapCompositionEditor
             open
             composition={editingComposition}
@@ -3490,8 +3584,20 @@ function MapWorkspace() {
               compositionSource.snapshot.mapView ?? null,
               compositionSource.snapshot.basemapId,
             )}
-            fallbackBounds={compositionFallbackBounds}
-            sourceText={compositionSourceText}
+            fallbackBounds={boundsFromUnknown(
+              compositionSource.snapshot.mapView?.bounds,
+              compositionFallbackBounds,
+            )}
+            workspaceBounds={compositionFallbackBounds}
+            sourceText={describeCompositionSources(
+              compositionSource.snapshot,
+              english,
+            )}
+            sourceLoading={compositionSource.status === "loading"}
+            sourceError={compositionSource.error}
+            onRetrySource={() =>
+              void handleOpenMapComposition(editingComposition)
+            }
             accessToken={bootstrap.map.mapboxAccessToken}
             canExport={permissions.canExportMapCompositions}
             onClose={() => {

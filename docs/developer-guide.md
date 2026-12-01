@@ -1427,7 +1427,7 @@ map.addLayer({
 
 ### 非地理表格查询与分析
 
-`/nongeo` 左侧资源列表已经接入 `GET /api/catalog/resources/?spatialClass=non_spatial`，支持真实资源加载、业务类型筛选、关键词过滤和手动刷新。普通 Excel/CSV 在未识别到经纬度列时默认以 `table` 入库，并只出现在该列表；地理工作台使用 `spatialClass=spatial`，不会再显示此类资源。
+在数据资源目录和任务成果中选择「查看表格」，通过 `/nongeo?resourceId=<id>&projectTagId=<id>` 打开对应项目的真实数据，按页查看字段与记录。普通 Excel/CSV 在未识别到经纬度列时默认以 `table` 入库，用户从数据资源目录打开。符合演示范围的项目可从未指定资源的 `/nongeo` 进入胡杨分析示例。
 
 非地理工作台使用两个已定稿接口，均要求登录、`core.query_data`、启用的 `table` 或 `gene` 资源以及对象访问范围：
 
@@ -1838,6 +1838,8 @@ map.addLayer({
 ### 专题制图与成果版本
 
 正式专题制图与工程/专题工作台快照分离。`WorkspaceScene(kind=project)` 保存可恢复的地图工作状态；`MapComposition` 保存纸张、地图框、范围、图例、指北针、比例尺、区位副图、格网、数据来源和制图说明等轻量版式；`MapCompositionVersion` 保存每次正式生成的不可变成果版本和版式快照。
+
+进入专题编辑时先显示可编辑版面，地图从专题快照加载。标题、图例、比例尺和注记随编辑立即重绘，地图范围、地图框大小、底图或图层变化时更新相应地图框。在纸面选择要素可查看其属性，格式、DPI 和版式检查位于「出图」。预览和导出共用版式、实际地图范围和整饰绘制逻辑。
 
 - `GET /api/catalog/map-compositions/`：列出当前用户拥有的出图稿，可按 `projectId` 和 `status=draft|completed|published` 筛选，需要 `catalog.view_mapcomposition`。
 - `POST /api/catalog/map-compositions/`：从当前用户拥有且启用的 project 工程创建出图稿，需要 `catalog.add_mapcomposition`。

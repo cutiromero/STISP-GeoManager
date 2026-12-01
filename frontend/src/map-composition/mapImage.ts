@@ -15,8 +15,30 @@ export async function renderBoundsImage(
   signal?: AbortSignal,
   basemapId?: import("../map/basemapCatalog").BasemapId,
 ): Promise<ImageBitmap> {
+  return createImageBitmap(
+    await renderBoundsImageBlob(
+      map,
+      bounds,
+      targetWidth,
+      targetHeight,
+      accessToken,
+      signal,
+      basemapId,
+    ),
+  );
+}
+
+export function renderBoundsImageBlob(
+  map: MapboxMap,
+  bounds: MapBounds,
+  targetWidth: number,
+  targetHeight: number,
+  accessToken?: string,
+  signal?: AbortSignal,
+  basemapId?: import("../map/basemapCatalog").BasemapId,
+): Promise<Blob> {
   const tileZoom = tileZoomForTarget(bounds, targetWidth, targetHeight);
-  const blob = await exportMapRangeImage(map, boundsGeometry(bounds), {
+  return exportMapRangeImage(map, boundsGeometry(bounds), {
     dpi: 96,
     tileZoom,
     format: "png",
@@ -26,7 +48,6 @@ export async function renderBoundsImage(
     signal,
     basemapId,
   });
-  return createImageBitmap(blob);
 }
 
 export function boundsImagePlan(

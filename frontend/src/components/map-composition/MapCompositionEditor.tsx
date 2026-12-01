@@ -1,4 +1,4 @@
-import { App, Button, Modal, Space, Typography } from "antd";
+import { App, Button, Dropdown, Modal, Popover, Space, Typography } from "antd";
 import { selectedMapBasemap } from "../../map/basemapSnapshot";
 import type { Map as MapboxMap } from "mapbox-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -14,6 +14,7 @@ import {
 } from "../../map-composition/layout";
 import {
   compositionIssues,
+  getCompositionMapFrames,
   renderCompositionPng,
 } from "../../map-composition/render";
 import type {
@@ -27,8 +28,10 @@ import { builtinOrder } from "../../map-composition/editing";
 import CompositionSettings from "./CompositionSettings";
 import CompositionOutputPanel from "./CompositionOutputPanel";
 
-const autoPreviewDelayMs = 160;
-const previewDpi = 96;
+import {
+  previewDpi,
+  useCompositionMapPreview,
+} from "./useCompositionMapPreview";
 
 interface Props {
   open: boolean;
@@ -37,9 +40,13 @@ interface Props {
   groups: LoadedLayerGroup[];
   workspaceSnapshot: WorkspaceSceneSnapshot;
   fallbackBounds: MapBounds;
+  workspaceBounds?: MapBounds;
   sourceText: string;
   accessToken?: string;
   canExport: boolean;
+  sourceLoading?: boolean;
+  sourceError?: string;
+  onRetrySource?: () => void;
   onClose: () => void;
   onSaved: (composition: MapComposition) => void;
 }
@@ -51,9 +58,13 @@ export default function MapCompositionEditor({
   groups,
   workspaceSnapshot,
   fallbackBounds,
+  workspaceBounds = fallbackBounds,
   sourceText,
   accessToken,
   canExport,
+  sourceLoading = false,
+  sourceError,
+  onRetrySource,
   onClose,
   onSaved,
 }: Props) {
@@ -63,32 +74,29 @@ export default function MapCompositionEditor({
     i18n.resolvedLanguage?.toLowerCase().startsWith("en") ?? false;
   const [layout, setLayout] = useState<MapCompositionLayout>(() =>
     normalizeCompositionLayout(
-      {},
-      english ? "Thematic map" : "专题图",
+      composition?.layout ?? {},
+      composition?.name ?? (english ? "Thematic map" : "专题图"),
       fallbackBounds,
       sourceText,
     ),
   );
-  const [previewUrl, setPreviewUrl] = useState("");
-  const [previewing, setPreviewing] = useState(false);
+  const [showOutput, setShowOutput] = useState(false);
+  const [styleRevision, setStyleRevision] = useState(0);
   const [saving, setSaving] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [format, setFormat] = useState<"png" | "jpg" | "pdf">("pdf");
   const [versionNote, setVersionNote] = useState("");
-  const initializedCompositionId = useRef<number | null>(null);
+  const initializedCompositionId = useRef<number | null>(
+    composition?.id ?? null,
+  );
   const layoutRef = useRef(layout);
-  const savedLayout = useRef("");
-  const expectedUpdatedAt = useRef("");
-  const imageCache = useRef(new Map<string, Blob>());
+  const savedLayout = useRef(JSON.stringify(layout));
+  const expectedUpdatedAt = useRef(composition?.updatedAt ?? "");
   const [autoSave, setAutoSave] = useState(true);
   const [saveState, setSaveState] = useState("");
   const history = useRef<MapCompositionLayout[]>([]);
   const future = useRef<MapCompositionLayout[]>([]);
   const [, setHistoryTick] = useState(0);
-  const previewSequence = useRef(0);
-  const previewUrlRef = useRef("");
-  const previewAbortController = useRef<AbortController | null>(null);
-  const previewTimer = useRef<number | null>(null);
   const legendItems = useMemo(() => compositionLegendItems(groups), [groups]);
   const issues = useMemo(
     () => compositionIssues(layout, legendItems, english),
@@ -96,6 +104,45 @@ export default function MapCompositionEditor({
   );
   const hasErrors = issues.some((issue) => issue.level === "error");
   const pixels = pagePixelSize(layout);
+  const mapSourceReady = Boolean(map && !sourceLoading && !sourceError);
+  const snapshotBasemap = useMemo(
+    () =>
+      normalizeCompositionLayout(
+        { basemapId: workspaceSnapshot.basemapId },
+        "",
+        fallbackBounds,
+      ).basemapId,
+    [workspaceSnapshot.basemapId, fallbackBounds],
+  );
+  const topicBasemap = layout.basemapId ?? snapshotBasemap;
+  const previewLayout =
+    topicBasemap && !layout.basemapId
+      ? { ...layout, basemapId: topicBasemap }
+      : layout;
+  const previewRevision = useMemo(
+    () => ({ id: composition?.id, groups, styleRevision }),
+    [composition?.id, groups, styleRevision],
+  );
+  const { mapFrame, overview } = getCompositionMapFrames(
+    previewLayout,
+    previewDpi,
+  );
+  const frameOptions = {
+    map,
+    basemapId: topicBasemap,
+    accessToken,
+    revision: previewRevision,
+  };
+  const mainPreview = useCompositionMapPreview({
+    ...frameOptions,
+    frame: mapFrame,
+    active: open && mapSourceReady,
+  });
+  const overviewPreview = useCompositionMapPreview({
+    ...frameOptions,
+    frame: overview,
+    active: open && mapSourceReady && !mainPreview.pending,
+  });
 
   useEffect(() => {
     if (!composition) {
@@ -105,16 +152,9 @@ export default function MapCompositionEditor({
     if (initializedCompositionId.current === composition.id) return;
     initializedCompositionId.current = composition.id;
     expectedUpdatedAt.current = composition.updatedAt;
-    imageCache.current.clear();
     setAutoSave(true);
     setSaveState("");
-    previewAbortController.current?.abort();
-    previewAbortController.current = null;
-    previewSequence.current += 1;
-    setPreviewUrl((current) => {
-      if (current) URL.revokeObjectURL(current);
-      return "";
-    });
+    setShowOutput(false);
     const nextLayout = normalizeCompositionLayout(
       composition.layout,
       composition.name,
@@ -131,105 +171,13 @@ export default function MapCompositionEditor({
   }, [composition, fallbackBounds, sourceText]);
 
   useEffect(() => {
-    previewUrlRef.current = previewUrl;
-  }, [previewUrl]);
-
-  useEffect(
-    () => () => {
-      if (previewTimer.current !== null) {
-        window.clearTimeout(previewTimer.current);
-        previewTimer.current = null;
-      }
-      previewAbortController.current?.abort();
-      previewAbortController.current = null;
-      previewSequence.current += 1;
-      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
-    },
-    [],
-  );
-
-  const refreshPreview = useCallback(async () => {
-    if (!map) {
-      message.warning(english ? "The map is not ready" : "地图尚未准备好");
-      return;
-    }
-    if (previewTimer.current !== null) {
-      window.clearTimeout(previewTimer.current);
-      previewTimer.current = null;
-    }
-    const previewLayout = layoutRef.current;
-    const sequence = previewSequence.current + 1;
-    previewSequence.current = sequence;
-    previewAbortController.current?.abort();
-    const controller = new AbortController();
-    previewAbortController.current = controller;
-    setPreviewing(true);
-    try {
-      const blob = await renderCompositionPng(
-        map,
-        previewLayout,
-        legendItems,
-        accessToken,
-        {
-          outputDpi: previewDpi,
-          mapDpi: previewDpi,
-          signal: controller.signal,
-          imageCache: imageCache.current,
-        },
-      );
-      if (sequence !== previewSequence.current) return;
-      const nextUrl = URL.createObjectURL(blob);
-      setPreviewUrl((current) => {
-        if (current) URL.revokeObjectURL(current);
-        return nextUrl;
-      });
-    } catch (error) {
-      if (sequence !== previewSequence.current) return;
-      if (isAbortError(error)) return;
-      message.error(
-        error instanceof Error
-          ? error.message
-          : english
-            ? "Failed to preview thematic map"
-            : "专题图预览失败",
-      );
-    } finally {
-      if (previewAbortController.current === controller) {
-        previewAbortController.current = null;
-      }
-      if (sequence === previewSequence.current) setPreviewing(false);
-    }
-  }, [accessToken, english, legendItems, map, message]);
-
-  useEffect(() => {
-    previewAbortController.current?.abort();
-    previewAbortController.current = null;
-    previewSequence.current += 1;
-    if (!open || !map || !composition) {
-      setPreviewing(false);
-      return;
-    }
-    const timer = window.setTimeout(() => {
-      if (previewTimer.current === timer) previewTimer.current = null;
-      void refreshPreview();
-    }, autoPreviewDelayMs);
-    previewTimer.current = timer;
+    if (!map || !open) return;
+    const onStyleLoad = () => setStyleRevision((revision) => revision + 1);
+    map.on("style.load", onStyleLoad);
     return () => {
-      window.clearTimeout(timer);
-      if (previewTimer.current === timer) previewTimer.current = null;
-      previewAbortController.current?.abort();
-      previewAbortController.current = null;
+      map.off("style.load", onStyleLoad);
     };
-  }, [composition?.id, layout, map, open, refreshPreview]);
-
-  useEffect(() => {
-    if (!open || !map) return;
-    const styleLoaded = () => void refreshPreview();
-    map.on("style.load", styleLoaded);
-    return () => {
-      map.off("style.load", styleLoaded);
-    };
-  }, [map, open, refreshPreview]);
+  }, [map, open]);
 
   const updateLayout = useCallback(
     (update: (current: MapCompositionLayout) => MapCompositionLayout) => {
@@ -303,16 +251,10 @@ export default function MapCompositionEditor({
   }, [open]);
 
   useEffect(() => {
-    if (
-      !open ||
-      !composition ||
-      saving ||
-      exporting ||
-      !autoSave ||
-      savedLayout.current === JSON.stringify(layout)
-    )
-      return;
-    setSaveState("未保存");
+    if (!open || !composition || saving || exporting) return;
+    if (savedLayout.current === JSON.stringify(layout)) return;
+    setSaveState((state) => (state === "error" ? state : "dirty"));
+    if (!autoSave) return;
     const timer = window.setTimeout(() => {
       void saveDraft(true);
     }, 4000);
@@ -327,14 +269,14 @@ export default function MapCompositionEditor({
         action: "update",
         layout: {
           ...layout,
-          basemapId: layout.basemapId ?? selectedMapBasemap(map),
+          basemapId: topicBasemap ?? selectedMapBasemap(map),
         },
         expectedUpdatedAt: expectedUpdatedAt.current,
       });
       if ("id" in result) {
         savedLayout.current = JSON.stringify(layout);
         expectedUpdatedAt.current = result.updatedAt;
-        setSaveState("已保存");
+        setSaveState("");
         onSaved(result);
         if (!silent)
           message.success(english ? "Map draft saved" : "出图草稿已保存");
@@ -343,7 +285,7 @@ export default function MapCompositionEditor({
       return null;
     } catch (error) {
       setAutoSave(false);
-      setSaveState("保存失败：草稿仍保留在当前页面");
+      setSaveState("error");
       message.error(
         error instanceof Error
           ? error.message
@@ -358,7 +300,7 @@ export default function MapCompositionEditor({
   }
 
   async function generateVersion() {
-    if (!composition || !map || hasErrors) {
+    if (!composition || !map || !mapSourceReady || hasErrors || saving) {
       if (hasErrors)
         message.warning(
           english
@@ -367,18 +309,15 @@ export default function MapCompositionEditor({
         );
       return;
     }
-    previewAbortController.current?.abort();
-    previewAbortController.current = null;
-    previewSequence.current += 1;
-    setPreviewing(false);
+    const outputLayout = {
+      ...layout,
+      basemapId: topicBasemap ?? selectedMapBasemap(map),
+    };
     setExporting(true);
     try {
       const saved = await api.updateMapComposition(composition.id, {
         action: "update",
-        layout: {
-          ...layout,
-          basemapId: layout.basemapId ?? selectedMapBasemap(map),
-        },
+        layout: outputLayout,
         expectedUpdatedAt: expectedUpdatedAt.current,
       });
       if ("id" in saved) {
@@ -389,7 +328,7 @@ export default function MapCompositionEditor({
         "id" in saved ? saved.updatedAt : expectedUpdatedAt.current;
       const master = await renderCompositionPng(
         map,
-        layout,
+        outputLayout,
         legendItems,
         accessToken,
       );
@@ -404,7 +343,7 @@ export default function MapCompositionEditor({
           note: versionNote.trim(),
           workspaceSnapshot: {
             ...workspaceSnapshot,
-            basemapId: layout.basemapId ?? selectedMapBasemap(map),
+            basemapId: topicBasemap ?? selectedMapBasemap(map),
           },
           expectedUpdatedAt: exportUpdatedAt,
         },
@@ -417,6 +356,8 @@ export default function MapCompositionEditor({
       const refreshed = await api.mapComposition(composition.id);
       expectedUpdatedAt.current = refreshed.updatedAt;
       onSaved(refreshed);
+      setSaveState("");
+      setShowOutput(false);
       message.success(
         english
           ? `Thematic result V${version.versionNumber} generated and downloaded`
@@ -455,83 +396,135 @@ export default function MapCompositionEditor({
       onCancel={closeEditor}
     >
       <div className="map-composition-editor">
-        <aside className="map-composition-settings-pane">
-          <CompositionSettings
-            layout={layout}
-            liveMapBounds={fallbackBounds}
-            onChange={updateLayout}
-          />
-        </aside>
-        <main className="map-composition-preview-pane">
-          <div className="composition-preview-toolbar">
-            <Typography.Text>
-              {layout.page.preset} /{" "}
-              {layout.page.orientation === "landscape"
+        <div className="composition-preview-toolbar">
+          <Popover
+            trigger="click"
+            content={
+              <div className="composition-page-settings">
+                <CompositionSettings
+                  section="page"
+                  layout={layout}
+                  liveMapBounds={workspaceBounds}
+                  onChange={updateLayout}
+                />
+              </div>
+            }
+          >
+            <Button>{english ? "Page setup" : "页面设置"}</Button>
+          </Popover>
+          <Typography.Text className="composition-paper-label" type="secondary">
+            {layout.page.preset}{" "}
+            {layout.page.orientation === "landscape"
+              ? english
+                ? "Landscape"
+                : "横向"
+              : english
+                ? "Portrait"
+                : "纵向"}
+          </Typography.Text>
+          <Space size={6} wrap>
+            <Typography.Text type="secondary" role="status">
+              {saving
                 ? english
-                  ? "Landscape"
-                  : "横向"
-                : english
-                  ? "Portrait"
-                  : "纵向"}{" "}
-              / {pixels.width}×{pixels.height}px
-            </Typography.Text>
-            <Space>
-              <Typography.Text type="secondary">{saveState}</Typography.Text>
-              <Button size="small" onClick={() => setAutoSave((v) => !v)}>
-                {autoSave ? "自动保存：开" : "自动保存：关"}
-              </Button>
-              <Typography.Text type="secondary">
-                {previewing
+                  ? "Saving…"
+                  : "正在保存…"
+                : saveState === "error"
                   ? english
-                    ? "Updating preview…"
-                    : "正在自动更新预览…"
-                  : english
-                    ? "Preview updates after changes"
-                    : "修改后自动预览"}
-              </Typography.Text>
-              <Button loading={saving} onClick={() => void saveDraft()}>
-                {english ? "Save draft" : "保存草稿"}
+                    ? "Save failed. Draft retained here."
+                    : "保存失败，草稿仍在当前页面"
+                  : saveState === "dirty"
+                    ? english
+                      ? "Unsaved"
+                      : "未保存"
+                    : english
+                      ? "Draft saved"
+                      : "草稿已保存"}
+            </Typography.Text>
+            <Dropdown
+              trigger={["click"]}
+              menu={{
+                items: [
+                  {
+                    key: "autosave",
+                    label: autoSave
+                      ? english
+                        ? "Turn off autosave"
+                        : "关闭自动保存"
+                      : english
+                        ? "Turn on autosave"
+                        : "开启自动保存",
+                  },
+                ],
+                onClick: () => setAutoSave((enabled) => !enabled),
+              }}
+            >
+              <Button size="small" loading={saving} disabled={exporting}>
+                {english ? "Draft options" : "保存选项"}
               </Button>
-              <Button
-                type="primary"
-                loading={previewing}
-                onClick={() => void refreshPreview()}
-              >
-                {english ? "Refresh now" : "立即刷新"}
-              </Button>
-            </Space>
-          </div>
-          <CompositionCanvas
-            layout={layout}
-            previewUrl={previewUrl}
-            onChange={updateLayout}
-            onUndo={undo}
-            onRedo={redo}
-            canUndo={history.current.length > 0}
-            canRedo={future.current.length > 0}
-          />
-        </main>
-        <CompositionOutputPanel
-          issues={issues}
-          format={format}
-          note={versionNote}
-          canExport={canExport}
-          exporting={exporting}
-          disabled={hasErrors || !map}
-          onFormatChange={setFormat}
-          onNoteChange={setVersionNote}
-          onGenerate={() => void generateVersion()}
+            </Dropdown>
+            <Button
+              size="small"
+              loading={saving}
+              disabled={exporting}
+              onClick={() => void saveDraft()}
+            >
+              {english ? "Save draft" : "保存草稿"}
+            </Button>
+            <Button type="primary" onClick={() => setShowOutput(true)}>
+              {english ? "Output" : "出图"}
+            </Button>
+          </Space>
+        </div>
+        <CompositionCanvas
+          layout={layout}
+          frames={{
+            mapFrame: sourceError
+              ? { pending: false, error: sourceError, retry: onRetrySource }
+              : mainPreview,
+            overview: sourceError ? { pending: false } : overviewPreview,
+          }}
+          legendItems={legendItems}
+          liveMapBounds={workspaceBounds}
+          onChange={updateLayout}
+          onUndo={undo}
+          onRedo={redo}
+          canUndo={history.current.length > 0}
+          canRedo={future.current.length > 0}
         />
+        <Modal
+          title={english ? "Output thematic map" : "专题出图"}
+          aria-label={english ? "Output thematic map" : "专题出图"}
+          open={showOutput}
+          footer={null}
+          destroyOnHidden
+          closable={!exporting}
+          mask={{ closable: !exporting }}
+          keyboard={!exporting}
+          onCancel={() => setShowOutput(false)}
+        >
+          <CompositionOutputPanel
+            issues={issues}
+            format={format}
+            note={versionNote}
+            dpi={layout.page.dpi}
+            widthPx={pixels.width}
+            heightPx={pixels.height}
+            canExport={canExport}
+            exporting={exporting}
+            disabled={hasErrors || !mapSourceReady || saving}
+            waitingForSource={!mapSourceReady}
+            onFormatChange={setFormat}
+            onDpiChange={(dpi) =>
+              updateLayout((current) => ({
+                ...current,
+                page: { ...current.page, dpi },
+              }))
+            }
+            onNoteChange={setVersionNote}
+            onGenerate={() => void generateVersion()}
+          />
+        </Modal>
       </div>
     </Modal>
   );
-}
-
-function isAbortError(error: unknown) {
-  return error instanceof DOMException
-    ? error.name === "AbortError"
-    : typeof error === "object" &&
-        error !== null &&
-        "name" in error &&
-        error.name === "AbortError";
 }

@@ -15,19 +15,24 @@ import type {
 import { createEmptyLayerGroup } from "../utils/layerFactory";
 import { resourceFixture } from "../utils/resource.test-fixture";
 import { workspaceSnapshot } from "../workspace/workspaceSnapshot";
+import { restoreWorkspaceGroups } from "../workspace/workspaceRestore";
 import "../styles.css";
 import MapPage from "./MapPage";
 
 vi.mock("../components/MapCanvas", () => ({ default: () => null }));
+vi.mock("../workspace/workspaceRestore", { spy: true });
 vi.mock("../components/map-composition/MapCompositionEditor", () => ({
   default: ({
     composition,
     groups,
+    sourceLoading,
   }: {
     composition: { name: string };
     groups: { id: string; name: string }[];
+    sourceLoading?: boolean;
   }) => (
     <div role="dialog" aria-label={composition.name}>
+      {sourceLoading && <div role="status">正在恢复专题图层</div>}
       {groups.map((group) => (
         <div key={group.id}>{group.name}</div>
       ))}
@@ -301,6 +306,16 @@ it("edits a thematic snapshot independently of a deactivated source workspace", 
   const getComposition = vi
     .spyOn(api, "mapComposition")
     .mockResolvedValue(composition);
+  const restoredGroup = createEmptyLayerGroup("专题快照图层组");
+  let resolveSource!: (
+    value: Awaited<ReturnType<typeof restoreWorkspaceGroups>>,
+  ) => void;
+  vi.mocked(restoreWorkspaceGroups).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        resolveSource = resolve;
+      }),
+  );
   render(
     <MemoryRouter initialEntries={["/map"]}>
       <ConfigProvider theme={appTheme}>
@@ -327,7 +342,12 @@ it("edits a thematic snapshot independently of a deactivated source workspace", 
     .textContent;
   fireEvent.click(screen.getByRole("button", { name: "打开历史专题" }));
   const editor = await screen.findByRole("dialog", { name: composition.name });
-  expect(within(editor).getByText("专题快照图层组")).toBeVisible();
+  expect(within(editor).getByRole("status")).toHaveTextContent(
+    "正在恢复专题图层",
+  );
+  expect(within(editor).queryByText("专题快照图层组")).not.toBeInTheDocument();
+  resolveSource({ groups: [restoredGroup], issues: [] });
+  expect(await within(editor).findByText("专题快照图层组")).toBeVisible();
   expect(workspace).not.toHaveBeenCalled();
   expect(getComposition).toHaveBeenCalledOnce();
   expect(within(current).queryByRole("tree")?.textContent).toEqual(
