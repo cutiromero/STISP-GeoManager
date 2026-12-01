@@ -4,6 +4,7 @@ import json
 import os
 import signal
 import subprocess
+import time
 from pathlib import Path
 from typing import Any, Callable
 
@@ -44,6 +45,7 @@ def run_gdal_command(
     progress: Callable[[str], None] | None = None,
     *,
     timeout_seconds: int | None = None,
+    cancelled: Callable[[], bool] | None = None,
 ) -> str:
     timeout_seconds = timeout_seconds or _gdal_timeout_seconds()
     process_options: dict[str, Any] = {}
@@ -59,14 +61,30 @@ def run_gdal_command(
         **process_options,
     )
     try:
-        output, _ = process.communicate(timeout=timeout_seconds)
-    except subprocess.TimeoutExpired as exc:
+        if cancelled is None:
+            output, _ = process.communicate(timeout=timeout_seconds)
+        else:
+            deadline = time.monotonic() + timeout_seconds
+            while not cancelled():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(command, timeout_seconds)
+                try:
+                    output, _ = process.communicate(timeout=min(0.5, remaining))
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+            else:
+                raise InterruptedError("GDAL 命令已停止")
+    except (InterruptedError, subprocess.TimeoutExpired) as exc:
         _terminate_process_tree(process)
         try:
             process.communicate(timeout=5)
         except subprocess.TimeoutExpired:
             _kill_process_tree(process)
             process.communicate()
+        if isinstance(exc, InterruptedError):
+            raise
         raise RasterImportError(f"GDAL 命令执行超时（{timeout_seconds} 秒）") from exc
 
     text = output or ""

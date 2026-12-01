@@ -7,8 +7,7 @@ from django.db import close_old_connections, transaction
 
 from apps.catalog.vector_tiles import prepare_vector_tiles
 from apps.core.permissions import has_feature_perm
-from apps.core.storage import app_path
-from apps.core.storage_locks import StorageLockTimeout, storage_lock
+from apps.core.storage_locks import StorageLockTimeout
 from apps.projects.context import ProjectScope, project_scope
 
 from .models import AgentRun
@@ -55,12 +54,8 @@ def _prepare(run_id, resource_ids):
             ):
                 return
             for resource in scope_resources(run, user, policy, list(resource_ids)):
-                lock = app_path(
-                    "cache", "vector-tiles", "locks", f"{resource.id % 256}.lock"
-                )
                 try:
-                    with storage_lock(lock, wait=False):
-                        prepare_vector_tiles(resource)
+                    prepare_vector_tiles(resource)
                 except StorageLockTimeout:
                     continue
                 except Exception:

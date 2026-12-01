@@ -229,6 +229,47 @@ describe("view-bound vector loading", () => {
     expect(mocks.queryResource).not.toHaveBeenCalled();
     expect(h.onError).not.toHaveBeenCalled();
   });
+
+  it("upgrades a truncated polygon without moving the map or repeating its query", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setTimeout", "clearTimeout"] });
+    try {
+      const group = fixture();
+      (group.children[0] as LoadedVectorLayer).geometryType = "MultiPolygon";
+      const preview = {
+        revision: "1".repeat(24),
+        tileUrl: "/api/tile/{z}/{x}/{y}.pbf",
+        sourceLayer: "features",
+        minZoom: 0,
+        maxZoom: 10,
+        bounds: [80, 10, 110, 50],
+        clustered: false,
+        featureCount: 2500,
+      };
+      mocks.resourceProfile
+        .mockResolvedValueOnce({ vectorTiles: null } as never)
+        .mockResolvedValue({ vectorTiles: preview } as never);
+      mocks.queryResource.mockResolvedValue({
+        ...result(85),
+        returnedCount: 600,
+        totalCount: 1010,
+        limit: 600,
+        limitExceeded: true,
+      });
+      const h = harness(new Camera(), group, true);
+      await act(async () => {});
+      expect(h.result.current[0]!.children[0]!.summary).toContain("600/1010");
+      await act(async () => vi.advanceTimersByTimeAsync(30_000));
+      expect(h.result.current[0]!.children[0]!.summary).toContain(
+        "按视野分块显示",
+      );
+      expect(mocks.resourceProfile).toHaveBeenCalledTimes(2);
+      expect(mocks.queryResource).toHaveBeenCalledTimes(1);
+      h.unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("prioritizes two pipelines and caps concurrent viewport requests at two", async () => {
     const camera = new Camera();
     const group = fixture();

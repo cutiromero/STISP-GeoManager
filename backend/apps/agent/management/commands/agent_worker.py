@@ -1,6 +1,7 @@
 import signal
 import threading
 import os
+from apps.catalog.vector_tile_maintenance import maintain_vector_tiles
 from apps.core.storage import app_path
 from django.core.management.base import CommandError
 from django.core.management.base import BaseCommand
@@ -38,5 +39,8 @@ class Command(BaseCommand):
             for sig in (signal.SIGINT, signal.SIGTERM):
                 signal.signal(sig, lambda *_: stop.set())
             self.stdout.write("Agent worker started; read-only tools only.")
-            with manage_gateway(stop, once=options["once"]):
+            with (
+                manage_gateway(stop, once=options["once"]),
+                maintain_vector_tiles(stop, enabled=not options["once"]),
+            ):
                 serve(stop, once=options["once"])

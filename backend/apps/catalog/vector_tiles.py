@@ -25,11 +25,14 @@ from apps.core.storage import (
     validate_vector_layer_name,
     vector_geopackage_path,
 )
+from apps.core.storage_locks import storage_lock
 from apps.projects.context import selected_project_id
 
 MAX_ZOOM = 10
 MERCATOR_LATITUDE = 85.0511287798066
 CACHE_VERSION = 1
+LARGE_VECTOR_FEATURE_COUNT = 1500
+LARGE_VECTOR_SIZE_BYTES = 2 * 1024 * 1024
 
 
 def preview_revision(resource):
@@ -139,12 +142,15 @@ def _write_features(path, features):
     )
 
 
-def _generate_mvt(input_path, output, minimum, maximum, clustered):
+def _generate_mvt(input_path, output, minimum, maximum, clustered, *, cancelled=None):
     from apps.raster.services.gdal_ops import run_gdal_command
 
     run_gdal_command(
         [
             "ogr2ogr",
+            "--config",
+            "GDAL_NUM_THREADS",
+            "4",
             "-f",
             "MVT",
             str(output),
@@ -172,19 +178,35 @@ def _generate_mvt(input_path, output, minimum, maximum, clustered):
             "COMPRESS=YES",
         ],
         timeout_seconds=600,
+        cancelled=cancelled,
     )
 
 
-def prepare_vector_tiles(resource, progress=lambda text: None):
+def prepare_vector_tiles(resource, progress=lambda text: None, *, cancelled=None):
     """Read a consistent source snapshot, prepare all zooms, atomically publish."""
-    import geopandas as gpd
-    from shapely.geometry import box
-
     if resource.data_type != "vector":
         raise ValueError("仅支持矢量资源")
     ready = vector_tile_preview(resource)
     if ready:
         return ready
+    lock = app_path("cache", "vector-tiles", "locks", f"{resource.id % 256}.lock")
+    with storage_lock(lock, timeout=0):
+        ready = vector_tile_preview(resource)
+        if ready:
+            return ready
+        return _prepare_vector_tiles(resource, progress, cancelled)
+
+
+def _check_cancelled(cancelled):
+    if cancelled and cancelled():
+        raise InterruptedError("显示瓦片准备已停止")
+
+
+def _prepare_vector_tiles(resource, progress, cancelled):
+    import geopandas as gpd
+    from shapely.geometry import box
+
+    _check_cancelled(cancelled)
     revision = preview_revision(resource)
     destination = preview_directory(resource, revision)
     destination.parent.mkdir(parents=True, exist_ok=True)
@@ -201,12 +223,15 @@ def prepare_vector_tiles(resource, progress=lambda text: None):
             ) as source,
             closing(sqlite3.connect(snapshot)) as target,
         ):
-            source.backup(target)
+            source.backup(
+                target, pages=1024, progress=lambda *_: _check_cancelled(cancelled)
+            )
         frame = gpd.read_file(
             snapshot,
             layer=validate_vector_layer_name(resource.storage_path),
             fid_as_index=True,
         )
+        _check_cancelled(cancelled)
         if frame.crs is None:
             raise ValueError("原始数据缺少坐标参考系统")
         frame = frame.to_crs(4326)
@@ -237,6 +262,7 @@ def prepare_vector_tiles(resource, progress=lambda text: None):
         publish = work / "publish"
         publish.mkdir()
         output = publish / "tiles.mbtiles"
+        generation_options = {"cancelled": cancelled} if cancelled else {}
         if clustered:
             if any("point_count" in f["properties"] for f in collection["features"]):
                 raise ValueError("原数据point_count字段与显示聚合保留字段冲突")
@@ -245,7 +271,7 @@ def prepare_vector_tiles(resource, progress=lambda text: None):
                 data = work / "points.geojson"
                 _write_features(data, point_zoom_features(collection["features"], zoom))
                 part = work / f"zoom-{zoom}.mbtiles"
-                _generate_mvt(data, part, zoom, zoom, True)
+                _generate_mvt(data, part, zoom, zoom, True, **generation_options)
                 if zoom == 0:
                     os.replace(part, output)
                 else:
@@ -256,12 +282,15 @@ def prepare_vector_tiles(resource, progress=lambda text: None):
                     part.unlink()
             _write_features(data, collection["features"])
             progress(f"{resource.id}: raw point pyramid")
-            _generate_mvt(data, publish / "raw.mbtiles", 0, MAX_ZOOM, True)
+            _generate_mvt(
+                data, publish / "raw.mbtiles", 0, MAX_ZOOM, True, **generation_options
+            )
         else:
             data = work / "features.geojson"
             _write_features(data, collection["features"])
             progress(f"{resource.id}: vector pyramid 0-{MAX_ZOOM}")
-            _generate_mvt(data, output, 0, MAX_ZOOM, False)
+            _generate_mvt(data, output, 0, MAX_ZOOM, False, **generation_options)
+        _check_cancelled(cancelled)
         with closing(sqlite3.connect(output)) as db:
             assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
             count = db.execute("SELECT COUNT(*) FROM tiles").fetchone()[0]
@@ -284,13 +313,18 @@ def prepare_vector_tiles(resource, progress=lambda text: None):
         if clustered:
             metadata["rawTileUrl"] = metadata["tileUrl"] + "?aggregate=0"
         (publish / "preview.json").write_text(json.dumps(metadata), encoding="utf-8")
-        # Never replace an already published revision during concurrent preparation.
-        if not destination.exists():
-            try:
-                os.rename(publish, destination)
-            except FileExistsError:
-                if not vector_tile_preview(resource):
-                    raise
+        # A missing file in an existing revision must not block a rebuild.
+        if ready := vector_tile_preview(resource):
+            return ready
+        incomplete = work / "incomplete"
+        if destination.exists():
+            os.rename(destination, incomplete)
+        try:
+            os.rename(publish, destination)
+        except OSError:
+            if incomplete.exists() and not destination.exists():
+                os.rename(incomplete, destination)
+            raise
         return vector_tile_preview(resource)
 
 

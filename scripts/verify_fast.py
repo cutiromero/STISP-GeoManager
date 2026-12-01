@@ -83,6 +83,10 @@ BACKEND_TESTS = {
     "standards": ("integration/core/test_api.py", "integration/catalog/test_api.py"),
 }
 BACKEND_OVERRIDES = {
+    "backend/apps/agent/management/commands/agent_worker.py": (
+        "integration/test_agent_worker_database_errors.py",
+        "unit/catalog/test_vector_tile_maintenance.py",
+    ),
     "backend/apps/agent/budgets.py": (
         "integration/test_agent_budgets.py",
         "integration/test_workflow_model_policy.py",

@@ -13,6 +13,18 @@ import {
   viewportQueryPayload,
 } from "../map/viewportVectorQuery";
 
+const TILE_PREVIEW_RETRY_MS = 30_000;
+
+function hasTruncatedPolygon(layer: LoadedLayer) {
+  return (
+    layer.layerType === "vector" &&
+    isViewportVectorLayer(layer) &&
+    layer.geometryType.toLowerCase().includes("polygon") &&
+    !layer.vectorTiles &&
+    Number(layer.metadata.命中条数) > Number(layer.metadata.返回条数)
+  );
+}
+
 export function useViewportVectorLayers(options: {
   map: MapboxMap | null;
   scope: string;
@@ -48,12 +60,13 @@ export function useViewportVectorLayers(options: {
     let revision = 0,
       disposed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let previewTimer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | undefined;
     const cache = new Map<
       string,
       { at: number; result: ResourceQueryResult }
     >();
-    async function refresh() {
+    async function refresh(previewsOnly = false) {
       const current = ++revision;
       controller?.abort();
       controller = new AbortController();
@@ -85,6 +98,7 @@ export function useViewportVectorLayers(options: {
           const { groupId, layer } = layers[cursor++]!;
           if (layer.layerType !== "vector" || !isViewportVectorLayer(layer))
             continue;
+          if (previewsOnly && !hasTruncatedPolygon(layer)) continue;
           if (disposed || signal.aborted || latest.current.scope !== scope)
             return;
           try {
@@ -140,6 +154,7 @@ export function useViewportVectorLayers(options: {
               );
               continue;
             }
+            if (previewsOnly) continue;
             if (
               !layer.vectorTiles &&
               layer.metadata.视野查询键 === key &&
@@ -185,11 +200,35 @@ export function useViewportVectorLayers(options: {
       }
       // Prioritize pipelines and bound concurrent profile reads.
       await Promise.all([loadNext(), loadNext()]);
+      if (
+        !disposed &&
+        !signal.aborted &&
+        current === revision &&
+        context.resolveTilePreviews
+      )
+        schedulePreviewRefresh();
+    }
+    function schedulePreviewRefresh() {
+      previewTimer = setTimeout(() => {
+        if (
+          !latest.current.groups.some(
+            (group) =>
+              group.visible &&
+              group.children.some(
+                (layer) => layer.visible && hasTruncatedPolygon(layer),
+              ),
+          )
+        )
+          return;
+        if (document.visibilityState === "hidden") schedulePreviewRefresh();
+        else void refresh(true);
+      }, TILE_PREVIEW_RETRY_MS);
     }
     function cancel() {
       revision++;
       controller?.abort();
       clearTimeout(timer);
+      clearTimeout(previewTimer);
     }
     function schedule() {
       cancel();

@@ -98,6 +98,29 @@ class GdalOpsTests(SimpleTestCase):
 
         terminate.assert_called_once_with(process)
 
+    def test_cancelling_a_gdal_command_stops_the_child_process(self):
+        process = mock.Mock()
+        process.communicate.side_effect = [
+            subprocess.TimeoutExpired("ogr2ogr", 0.5),
+            ("partial output", None),
+        ]
+        cancelled = mock.Mock(side_effect=[False, True])
+        with (
+            mock.patch.object(gdal_ops, "popen_cli", return_value=process),
+            mock.patch.object(gdal_ops, "_terminate_process_tree") as terminate,
+        ):
+            with self.assertRaises(InterruptedError):
+                gdal_ops.run_gdal_command(
+                    ["ogr2ogr", "out.mbtiles", "in.geojson"],
+                    timeout_seconds=600,
+                    cancelled=cancelled,
+                )
+        terminate.assert_called_once_with(process)
+        self.assertEqual(
+            process.communicate.call_args_list,
+            [mock.call(timeout=0.5), mock.call(timeout=5)],
+        )
+
     def test_gdalinfo_raises_import_error_on_command_failure(self):
         result = subprocess.CompletedProcess(
             args=[],

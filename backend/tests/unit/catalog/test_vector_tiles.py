@@ -13,6 +13,7 @@ from django.test import RequestFactory
 from shapely.geometry import LineString, Point, box
 
 from apps.catalog import vector_tiles as tiles
+from apps.core.storage_locks import StorageLockTimeout, storage_lock
 
 
 def feature(index, lon, lat):
@@ -89,6 +90,25 @@ def test_prepare_is_readonly_atomic_and_revision_scoped(prepared, monkeypatch):
     resource.updated_at -= timedelta(seconds=1)
     monkeypatch.setattr(tiles, "selected_project_id", lambda: 3)
     assert tiles.vector_tile_preview(resource) is None
+
+
+@pytest.mark.efficiency
+def test_preparation_reuses_shared_lock_and_can_resume_after_cancellation(prepared):
+    _, resource = prepared
+    lock = tiles.app_path("cache", "vector-tiles", "locks", f"{resource.id}.lock")
+    with storage_lock(lock), pytest.raises(StorageLockTimeout):
+        tiles.prepare_vector_tiles(resource)
+    with pytest.raises(InterruptedError):
+        tiles.prepare_vector_tiles(resource, cancelled=lambda: True)
+    assert tiles.vector_tile_preview(resource) is None
+    preview = tiles.prepare_vector_tiles(resource)
+    with storage_lock(lock):
+        assert tiles.prepare_vector_tiles(resource) == preview
+    path = tiles.preview_directory(resource, preview["revision"]) / "tiles.mbtiles"
+    path.unlink()
+    assert tiles.vector_tile_preview(resource) is None
+    assert tiles.prepare_vector_tiles(resource) == preview
+    assert path.is_file()
 
 
 def test_polygon_preview_preserves_real_properties_ids_and_source_bytes(prepared):
