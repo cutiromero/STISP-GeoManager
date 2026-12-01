@@ -7,7 +7,7 @@ PAGES = {
     "map": ("打开地理工作台", "/map"),
     "resources": ("打开数据资源", "/resources/catalog"),
     "compute": ("打开计算中心", "/compute"),
-    "knowledge": ("打开知识库", "/resources/knowledge-base"),
+    "knowledge": ("打开知识库", "/knowledge-base"),
 }
 
 

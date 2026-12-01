@@ -3,7 +3,7 @@ const pages = {
   map: "/map",
   resources: "/resources/catalog",
   compute: "/compute",
-  knowledge: "/resources/knowledge-base",
+  knowledge: "/knowledge-base",
 } as const;
 
 export function platformPageUrl(page: unknown, projectId: number) {
