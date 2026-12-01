@@ -254,10 +254,7 @@ export function readCitations(
           typeof entryId === "number" &&
           Number.isSafeInteger(entryId) &&
           entryId > 0
-            ? hermesInternalLink(
-                `/resources/knowledge-base?entryId=${entryId}`,
-                project,
-              )
+            ? hermesInternalLink(`/knowledge-base?entryId=${entryId}`, project)
             : undefined;
         const sources = urls.length
           ? urls.map((source) => ({

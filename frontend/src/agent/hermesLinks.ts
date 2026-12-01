@@ -1,5 +1,5 @@
 const allowedPath =
-  /^(?:\/api\/compute\/outputs\/\d+\/(?:file|preview)\/|\/map|\/compute|\/business-flows|\/resources\/(?:catalog|knowledge-base))$/;
+  /^(?:\/api\/compute\/outputs\/\d+\/(?:file|preview)\/|\/map|\/compute|\/business-flows|\/knowledge-base|\/resources\/catalog)$/;
 
 export function hermesInternalLink(value: string, project: string) {
   if (
@@ -10,6 +10,8 @@ export function hermesInternalLink(value: string, project: string) {
     return;
   const origin = "https://platform.invalid";
   const url = new URL(value, origin);
+  if (url.pathname === "/resources/knowledge-base")
+    url.pathname = "/knowledge-base";
   if (url.origin !== origin || !allowedPath.test(url.pathname)) return;
   const scopes = url.searchParams.getAll("projectTagId");
   if (scopes.length && (scopes.length !== 1 || scopes[0] !== project)) return;

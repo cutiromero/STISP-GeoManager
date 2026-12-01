@@ -577,7 +577,7 @@ def test_native_project_tool_returns_scoped_catalog_with_a_receipt(
         ("map", "/map"),
         ("resources", "/resources/catalog"),
         ("compute", "/compute"),
-        ("knowledge", "/resources/knowledge-base"),
+        ("knowledge", "/knowledge-base"),
         ("business_flows", "/business-flows"),
     ],
 )

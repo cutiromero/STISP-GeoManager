@@ -45,7 +45,7 @@ it("uses the platform workspace and composer with native Hermes sessions and an 
     internet_enabled: true,
   };
   const output =
-    "已读取业务流目录 【证据 3、99】 [证据 4]\n[公开来源](https://science.nasa.gov/mission/landsat-9/)\n[面积表](/api/compute/outputs/47/file/?projectTagId=1)\n/api/compute/outputs/48/file/?projectTagId=1，另见 /api/compute/outputs/49/file/?projectTagId=2";
+    "已读取业务流目录 【证据 3、99】 [证据 4]\n[公开来源](https://science.nasa.gov/mission/landsat-9/)\n[面积表](/api/compute/outputs/47/file/?projectTagId=1)\n/api/compute/outputs/48/file/?projectTagId=1，另见 /api/compute/outputs/49/file/?projectTagId=2\n[历史知识链接](/resources/knowledge-base?entryId=12&projectTagId=1)\n[其他项目知识](/resources/knowledge-base?entryId=13&projectTagId=2)";
   const runId = "run_test";
   let completed = false;
   const request = vi.mocked(requestJson);
@@ -326,10 +326,13 @@ it("uses the platform workspace and composer with native Hermes sessions and an 
   ).not.toBeInTheDocument();
   expect(
     within(transcript).getByRole("link", { name: /证据 4/ }),
-  ).toHaveAttribute(
-    "href",
-    "/resources/knowledge-base?entryId=12&projectTagId=1",
-  );
+  ).toHaveAttribute("href", "/knowledge-base?entryId=12&projectTagId=1");
+  expect(
+    within(transcript).getByRole("link", { name: "历史知识链接" }),
+  ).toHaveAttribute("href", "/knowledge-base?entryId=12&projectTagId=1");
+  expect(
+    within(transcript).queryByRole("link", { name: "其他项目知识" }),
+  ).toBeNull();
   expect(
     within(transcript).getByRole("link", { name: "面积表" }),
   ).toHaveAttribute("href", "/api/compute/outputs/47/file/?projectTagId=1");
@@ -776,6 +779,91 @@ it("opens a versioned research task with the shared data picker and native task 
   expect(
     within(progress).getByRole("button", { name: "交付调查报告 已完成" }),
   ).toBeVisible();
+});
+
+it("selects data in ordinary conversations and keeps selection within a single turn", async () => {
+  const session = {
+    id: "stisp_material",
+    title: "验收会话",
+    last_run_id: null,
+  };
+  const submissions: { input: string; session_id: string }[] = [];
+  vi.mocked(requestJson).mockImplementation(async (address, options) => {
+    if (address.endsWith("/v1/capabilities"))
+      return { session_modes: ["agent"] };
+    if (address.endsWith("/api/sessions?mode=agent")) return { data: [] };
+    if (address.endsWith("/api/sessions")) return { session };
+    if (address.includes("/workflow-uploads/references/")) {
+      return {
+        total: 1,
+        directories: [],
+        items: [{ id: 42, name: "调查样点", dataType: "table" }],
+      };
+    }
+    if (address.endsWith("/v1/runs")) {
+      submissions.push(options?.body as (typeof submissions)[number]);
+      return { run_id: `run_material_${submissions.length}` };
+    }
+    if (address.includes("/v1/runs/run_material_")) {
+      return { status: "completed", output: "已核对资料" };
+    }
+    if (address.endsWith(`/api/sessions/${session.id}/messages`)) {
+      return {
+        data: submissions.flatMap(({ input }, index) => [
+          { id: index * 2 + 1, role: "user", content: input },
+          { id: index * 2 + 2, role: "assistant", content: "已核对资料" },
+        ]),
+      };
+    }
+    throw new Error(`Unexpected request ${address}`);
+  });
+  render(
+    <App>
+      <MemoryRouter initialEntries={["/agent/workbench?runtime=hermes"]}>
+        <HermesPage />
+      </MemoryRouter>
+    </App>,
+  );
+  const picker = await screen.findByRole("button", { name: "选择系统数据" });
+  async function selectMaterial() {
+    fireEvent.click(picker);
+    fireEvent.click(
+      await screen.findByRole("checkbox", { name: "选择调查样点" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "加入本次任务" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("dialog", { name: "选择系统数据" })).toBeNull(),
+    );
+  }
+  function send(input: string) {
+    fireEvent.change(screen.getByRole("textbox", { name: "输入消息" }), {
+      target: { value: input },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "发送" }));
+  }
+  await selectMaterial();
+  send("核对资料");
+  expect(await screen.findByText("已核对资料")).toBeVisible();
+  expect(submissions[0]).toMatchObject({
+    input: "核对资料\n\n本次选择的资料编号：42",
+    session_id: session.id,
+  });
+  expect(screen.queryByText("调查样点", { exact: true })).toBeNull();
+  await selectMaterial();
+  send("补充调查样点");
+  await waitFor(() =>
+    expect(screen.getAllByText("已核对资料")).toHaveLength(2),
+  );
+  expect(submissions[1]).toMatchObject({
+    input: "补充调查样点\n\n本次选择的资料编号：42",
+    session_id: session.id,
+  });
+  await selectMaterial();
+  fireEvent.click(screen.getByRole("button", { name: /新建会话/ }));
+  expect(screen.queryByText("调查样点", { exact: true })).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "验收会话" }));
+  expect(await screen.findAllByText("已核对资料")).toHaveLength(2);
+  expect(screen.queryByText("调查样点", { exact: true })).toBeNull();
 });
 
 it("keeps workflow lookups and read-only task snapshots out of task progress", async () => {

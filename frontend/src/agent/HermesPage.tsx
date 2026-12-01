@@ -3,6 +3,7 @@ import {
   ArrowDownOutlined,
   CloseOutlined,
   CompassOutlined,
+  DatabaseOutlined,
   DownOutlined,
   DeleteOutlined,
   GlobalOutlined,
@@ -1060,23 +1061,22 @@ function Thread({
   async function send() {
     const goal = prompt.trim();
     if (!goal || busy || checkingHistory || changingInternet) return;
-    const input = workflowDraft
-      ? [
-          ui(
-            `科研业务流：${workflowDraft.title}（版本编号 ${workflowDraft.versionId}）`,
-            `Research workflow: ${workflowDraft.title} (version ID ${workflowDraft.versionId})`,
-          ),
-          goal,
-          materials.length
-            ? ui(
-                `本次选择的资料编号：${materials.map(({ id }) => id).join("、")}`,
-                `Selected resource IDs: ${materials.map(({ id }) => id).join(", ")}`,
-              )
-            : "",
-        ]
-          .filter(Boolean)
-          .join("\n\n")
-      : goal;
+    const parts = [goal];
+    if (workflowDraft)
+      parts.unshift(
+        ui(
+          `科研业务流：${workflowDraft.title}（版本编号 ${workflowDraft.versionId}）`,
+          `Research workflow: ${workflowDraft.title} (version ID ${workflowDraft.versionId})`,
+        ),
+      );
+    if (materials.length)
+      parts.push(
+        ui(
+          `本次选择的资料编号：${materials.map(({ id }) => id).join("、")}`,
+          `Selected resource IDs: ${materials.map(({ id }) => id).join(", ")}`,
+        ),
+      );
+    const input = parts.join("\n\n");
     if (input.length > 12000) {
       setError(
         ui(
@@ -1345,12 +1345,9 @@ function Thread({
           />
         )}
         <AgentComposerFrame layout={layout}>
-          {workflowDraft && (
+          {(workflowDraft || materials.length > 0) && (
             <Flex gap="small" wrap align="center">
-              <Tag>{workflowDraft.title}</Tag>
-              <Button size="small" onClick={() => setPickerOpen(true)}>
-                {ui("选择系统数据", "Select project data")}
-              </Button>
+              {workflowDraft && <Tag>{workflowDraft.title}</Tag>}
               {materials.map(({ id, name }) => (
                 <Tag
                   key={id}
@@ -1364,21 +1361,21 @@ function Thread({
                   {name}
                 </Tag>
               ))}
-              {pickerOpen && (
-                <WorkflowCatalogPicker
-                  usage="research"
-                  polished
-                  disabled={false}
-                  attachedIds={[]}
-                  initialSelection={materials}
-                  onClose={() => setPickerOpen(false)}
-                  onConfirm={(items) => {
-                    setMaterials(items);
-                    setPickerOpen(false);
-                  }}
-                />
-              )}
             </Flex>
+          )}
+          {pickerOpen && (
+            <WorkflowCatalogPicker
+              usage="research"
+              polished
+              disabled={false}
+              attachedIds={[]}
+              initialSelection={materials}
+              onClose={() => setPickerOpen(false)}
+              onConfirm={(items) => {
+                setMaterials(items);
+                setPickerOpen(false);
+              }}
+            />
           )}
           <div className="agent-input-row">
             <Input.TextArea
@@ -1402,13 +1399,24 @@ function Thread({
           <div className="agent-composer-footer">
             <div className="agent-composer-tools">
               {mode === "agent" && (
-                <Button
-                  type="text"
-                  onClick={() => navigate("/business-flows?runtime=hermes")}
-                  icon={<NodeIndexOutlined />}
-                >
-                  {ui("业务流", "Business flows")}
-                </Button>
+                <>
+                  <Button
+                    type="text"
+                    onClick={() => navigate("/business-flows?runtime=hermes")}
+                    icon={<NodeIndexOutlined />}
+                  >
+                    {ui("业务流", "Business flows")}
+                  </Button>
+                  <Button
+                    type="text"
+                    onClick={() => setPickerOpen(true)}
+                    icon={<DatabaseOutlined />}
+                    aria-label={ui("选择系统数据", "Select project data")}
+                    disabled={busy || checkingHistory}
+                  >
+                    {ui("选择系统数据", "Select project data")}
+                  </Button>
+                </>
               )}
               <Discovery publicWebAvailable={publicWebAvailable} />
               <Tooltip
