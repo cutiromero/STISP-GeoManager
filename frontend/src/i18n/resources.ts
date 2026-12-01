@@ -784,6 +784,7 @@ export const zhCN = {
       maximumShort: "最大值",
     },
     layerPanel: {
+      currentProject: "当前工程",
       loadedLayersAndGroups: "已加载图层与图层组",
       loadedLayers: "已加载图层",
       noCreatePermission: "当前用户无新增工程权限",
@@ -2031,6 +2032,7 @@ export const enUS = {
       maximumShort: "max",
     },
     layerPanel: {
+      currentProject: "Current project",
       loadedLayersAndGroups: "Loaded layers and groups",
       loadedLayers: "Loaded layers",
       noCreatePermission: "Your account cannot create projects",

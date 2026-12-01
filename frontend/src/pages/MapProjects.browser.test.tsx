@@ -164,7 +164,27 @@ it("loads a saved project into the current layer tree and keeps both sections vi
   fireEvent.click(screen.getByRole("tab", { name: "工程" }));
   const current = screen.getByRole("region", { name: "当前工程" });
   const saved = screen.getByRole("region", { name: "已保存的工程" });
+  function expectPriorityLayout() {
+    const upper = current.getBoundingClientRect();
+    const lower = saved.getBoundingClientRect();
+    expect(upper.height / (lower.bottom - upper.top)).toBeGreaterThan(0.65);
+    const heading = within(current)
+      .getByRole("heading", { name: "当前工程" })
+      .getBoundingClientRect();
+    for (const name of ["保存为工程", "新建图层组"]) {
+      const button = within(current).getByRole("button", { name });
+      const bounds = button.getBoundingClientRect();
+      expect(bounds.width).toBeLessThanOrEqual(36);
+      expect(bounds.left).toBeGreaterThan(heading.right);
+      expect(
+        Math.abs(
+          bounds.top + bounds.height / 2 - heading.top - heading.height / 2,
+        ),
+      ).toBeLessThan(1);
+    }
+  }
   expect(within(current).getByText("暂无已加载图层")).toBeVisible();
+  expectPriorityLayout();
   expect(await within(saved).findByText(firstProject.name)).toBeVisible();
   fireEvent.click(
     within(saved).getAllByRole("button", { name: /加\s*载/ })[0]!,
@@ -200,6 +220,7 @@ it("loads a saved project into the current layer tree and keeps both sections vi
   }
 
   expectBothSectionsScrollable();
+  expectPriorityLayout();
   const spatialQuery = screen.getByRole("complementary", {
     name: "空间查询面板",
   });
@@ -209,6 +230,7 @@ it("loads a saved project into the current layer tree and keeps both sections vi
   await page.viewport(390, 844);
   fireEvent.click(screen.getByRole("button", { name: "数据与工程" }));
   expectBothSectionsScrollable();
+  expectPriorityLayout();
   expect(spatialQuery).not.toBeVisible();
   await page.screenshot({ path: "../../test-results/map-projects-mobile.png" });
   fireEvent.click(screen.getByRole("button", { name: "地图" }));
@@ -301,8 +323,8 @@ it("edits a thematic snapshot independently of a deactivated source workspace", 
   fireEvent.click(screen.getByRole("tab", { name: "工程" }));
   const current = screen.getByRole("region", { name: "当前工程" });
   fireEvent.click(within(current).getByRole("button", { name: /新建图层组$/ }));
-  const layerTreeBeforeOpening =
-    (await within(current).findByRole("tree")).textContent;
+  const layerTreeBeforeOpening = (await within(current).findByRole("tree"))
+    .textContent;
   fireEvent.click(screen.getByRole("button", { name: "打开历史专题" }));
   const editor = await screen.findByRole("dialog", { name: composition.name });
   expect(within(editor).getByText("专题快照图层组")).toBeVisible();

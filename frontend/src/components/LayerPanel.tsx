@@ -99,6 +99,7 @@ export default function LayerPanel() {
   const ctx = useLayerContext();
   const { message } = App.useApp();
   const { t } = useTranslation();
+  const titleId = useId();
   const [saveForm] = Form.useForm<SaveWorkspaceFormValues>();
   const groups = ctx.groups;
   const [collapsedGroupIds, setCollapsedGroupIds] = useState<Set<string>>(
@@ -557,26 +558,37 @@ export default function LayerPanel() {
   }
 
   return (
-    <section className="panel-section">
-      <div className="layer-save-actions">
-        <Button
-          size="small"
-          icon={<SaveOutlined style={{ fontSize: 14 }} />}
-          disabled={groups.length === 0 || !ctx.canCreateWorkspaces}
-          onClick={openSaveWorkspace}
-        >
-          {t("layerPanel.saveAsProject")}
-        </Button>
-        <Button
-          size="small"
-          icon={<PlusOutlined style={{ fontSize: 14 }} />}
-          onClick={createManualLayerGroup}
-        >
-          {t("layerPanel.createGroup")}
-        </Button>
-      </div>
+    <section className="workspace-project-section" aria-labelledby={titleId}>
+      <header className="workspace-project-header">
+        <h2 id={titleId}>{t("layerPanel.currentProject")}</h2>
+        <div className="workspace-project-actions">
+          <LayerTooltip title={t("layerPanel.saveAsProject")}>
+            <Button
+              aria-label={t("layerPanel.saveAsProject")}
+              type="text"
+              size="small"
+              icon={<SaveOutlined />}
+              disabled={groups.length === 0 || !ctx.canCreateWorkspaces}
+              onClick={openSaveWorkspace}
+            />
+          </LayerTooltip>
+          <LayerTooltip title={t("layerPanel.createGroup")}>
+            <Button
+              aria-label={t("layerPanel.createGroup")}
+              type="text"
+              size="small"
+              icon={<PlusOutlined />}
+              onClick={createManualLayerGroup}
+            />
+          </LayerTooltip>
+        </div>
+      </header>
       {groups.length > 0 ? (
-        <div className="layer-tree" role="tree" aria-label={layerTreeLabel}>
+        <div
+          className="layer-tree workspace-project-scroll layer-tree-scroll"
+          role="tree"
+          aria-label={layerTreeLabel}
+        >
           {groups.map((group) => {
             const standaloneLayer = standaloneLayerForGroup(group);
             const expanded = !collapsedGroupIds.has(group.id);

@@ -3240,17 +3240,7 @@ function MapWorkspace() {
                       ),
                       children: (
                         <div className="workspace-project-panel">
-                          <section
-                            className="workspace-project-section workspace-project-current"
-                            aria-labelledby="workspace-project-current-title"
-                          >
-                            <h2 id="workspace-project-current-title">
-                              {english ? "Current project" : "当前工程"}
-                            </h2>
-                            <div className="workspace-project-scroll">
-                              <LayerPanel />
-                            </div>
-                          </section>
+                          <LayerPanel />
                           <section
                             className="workspace-project-section workspace-project-saved"
                             aria-labelledby="workspace-project-saved-title"
