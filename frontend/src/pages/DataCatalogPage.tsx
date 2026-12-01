@@ -67,6 +67,7 @@ export default function DataCatalogPage() {
   const [schema, setSchema] = useState<DataSchemaSummary | null>(null);
   const [resources, setResources] = useState<ResourceListItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [resourceError, setResourceError] = useState<string | null>(null);
   const [view, setView] = useState<CatalogView>("cards");
   const [keyword, setKeyword] = useState(searchParams.get("q") ?? "");
   const [dataType, setDataType] = useState<ResourceFilters["dataType"]>();
@@ -97,7 +98,7 @@ export default function DataCatalogPage() {
   const mountedRef = useRef(true);
   const resourceRequestSequenceRef = useRef(0);
   const canBrowseData =
-    getActiveProject() === "1" || Boolean(user?.permissions.canBrowseData);
+    projectId === "1" || Boolean(user?.permissions.canBrowseData);
   const canManageFiles =
     canBrowseData && Boolean(user?.permissions.canDeleteDataResources);
   const selectedResources = resources.filter((resource) =>
@@ -126,6 +127,7 @@ export default function DataCatalogPage() {
     [t],
   );
   const categoryCode = searchParams.get("categoryCode") ?? "";
+  const searchTerm = searchParams.get("q");
   const tree = useMemo(() => taxonomyTree(schema), [schema]);
   const selectedNode = useMemo(
     () => findTaxonomyNode(tree, categoryCode),
@@ -135,6 +137,7 @@ export default function DataCatalogPage() {
   const loadResources = useCallback(
     async (filters: ResourceFilters) => {
       const requestSequence = ++resourceRequestSequenceRef.current;
+      setResourceError(null);
       if (!canBrowseData) {
         setResources([]);
         setLoading(false);
@@ -151,9 +154,9 @@ export default function DataCatalogPage() {
         }
       } catch (error) {
         if (requestSequence === resourceRequestSequenceRef.current) {
-          message.error(
-            error instanceof Error ? error.message : t("catalog.loadFailed"),
-          );
+          setResources([]);
+          setDetailResource(null);
+          setResourceError(error instanceof Error ? error.message : "");
         }
       } finally {
         if (requestSequence === resourceRequestSequenceRef.current) {
@@ -161,7 +164,7 @@ export default function DataCatalogPage() {
         }
       }
     },
-    [canBrowseData, message, t],
+    [canBrowseData],
   );
 
   useEffect(() => {
@@ -178,29 +181,30 @@ export default function DataCatalogPage() {
     return () => {
       ignore = true;
     };
-  }, [canBrowseData]);
+  }, [canBrowseData, projectId]);
 
   useEffect(() => {
     if (taskView) {
-      resourceRequestSequenceRef.current += 1;
       return;
     }
     void loadResources({
       excludeComputeResults: 1,
       ...(categoryCode ? { categoryCode } : {}),
-      ...(searchParams.get("q")
-        ? { q: searchParams.get("q") ?? undefined }
-        : {}),
+      ...(searchTerm ? { q: searchTerm } : {}),
       ...(dataType ? { dataType } : {}),
       ...(classificationStatus ? { classificationStatus } : {}),
     });
+    return () => {
+      resourceRequestSequenceRef.current += 1;
+    };
   }, [
     categoryCode,
     classificationStatus,
     dataType,
     loadResources,
+    projectId,
     refreshVersion,
-    searchParams,
+    searchTerm,
     taskView,
   ]);
 
@@ -370,18 +374,20 @@ export default function DataCatalogPage() {
 
   function openResource(resource: ResourceListItem) {
     if (resource.availableViews.includes("map")) {
-      const next = new URLSearchParams();
-      if (resource.category?.code)
-        next.set("categoryCode", resource.category.code);
-      next.set("resourceQ", resource.name);
+      const next = new URLSearchParams({
+        resourceId: String(resource.id),
+        projectTagId: String(resource.projectTagId),
+      });
       navigate(`/map?${next.toString()}`);
       return;
     }
     if (
-      resource.availableViews.includes("table") ||
-      resource.availableViews.includes("gallery")
+      resource.availableViews.includes("table") &&
+      (resource.dataType === "table" || resource.dataType === "gene")
     ) {
-      navigate(`/nongeo?resourceQ=${encodeURIComponent(resource.name)}`);
+      navigate(
+        `/nongeo?resourceId=${resource.id}&projectTagId=${resource.projectTagId}`,
+      );
       return;
     }
     setDetailResource(resource);
@@ -403,7 +409,10 @@ export default function DataCatalogPage() {
           <Typography.Paragraph>
             {taskView
               ? "浏览独立计算与业务流的归档成果。"
-              : `浏览当前项目的原始与标准资料。共 ${resources.length} 项可见资源。`}
+              : "浏览当前项目的原始与标准资料。"}
+            {!taskView && canBrowseData && !loading && resourceError === null
+              ? `共 ${resources.length} 项可见资源。`
+              : null}
           </Typography.Paragraph>
           {canBrowseData && (
             <Segmented
@@ -446,6 +455,7 @@ export default function DataCatalogPage() {
             <section id="public-data-catalog" className="data-catalog-toolbar">
               <Input.Search
                 allowClear
+                aria-label={t("catalog.searchPlaceholder")}
                 value={keyword}
                 prefix={<SearchOutlined />}
                 placeholder={t("catalog.searchPlaceholder")}
@@ -634,38 +644,58 @@ export default function DataCatalogPage() {
                 )}
               </aside>
 
-              <section className="data-catalog-results">
-                <Spin spinning={loading}>
-                  {resources.length ? (
-                    <div
-                      className={
-                        view === "cards"
-                          ? "data-resource-grid"
-                          : "data-resource-list"
-                      }
-                    >
-                      {resources.map((resource) => (
-                        <ResourceCard
-                          key={resource.id}
-                          resource={resource}
-                          compact={view === "list"}
-                          onOpen={() => openResource(resource)}
-                          onDetail={() => setDetailResource(resource)}
-                          dataTypeLabel={dataTypeLabels[resource.dataType]}
-                          selecting={canManageFiles && managingFiles}
-                          selected={selectedIds.includes(resource.id)}
-                          selectionDisabled={deleting}
-                          onSelect={(selected) =>
-                            toggleResourceSelection(resource.id, selected)
-                          }
-                          t={t}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <Empty description={t("catalog.empty")} />
-                  )}
-                </Spin>
+              <section className="data-catalog-results" aria-busy={loading}>
+                {resourceError !== null && !loading ? (
+                  <Alert
+                    type="error"
+                    showIcon
+                    title={t("catalog.loadFailed")}
+                    description={resourceError || undefined}
+                    action={
+                      <Button
+                        size="small"
+                        aria-label={t("common.retry")}
+                        onClick={() =>
+                          setRefreshVersion((version) => version + 1)
+                        }
+                      >
+                        {t("common.retry")}
+                      </Button>
+                    }
+                  />
+                ) : (
+                  <Spin spinning={loading}>
+                    {resources.length ? (
+                      <div
+                        className={
+                          view === "cards"
+                            ? "data-resource-grid"
+                            : "data-resource-list"
+                        }
+                      >
+                        {resources.map((resource) => (
+                          <ResourceCard
+                            key={resource.id}
+                            resource={resource}
+                            compact={view === "list"}
+                            onOpen={() => openResource(resource)}
+                            onDetail={() => setDetailResource(resource)}
+                            dataTypeLabel={dataTypeLabels[resource.dataType]}
+                            selecting={canManageFiles && managingFiles}
+                            selected={selectedIds.includes(resource.id)}
+                            selectionDisabled={deleting}
+                            onSelect={(selected) =>
+                              toggleResourceSelection(resource.id, selected)
+                            }
+                            t={t}
+                          />
+                        ))}
+                      </div>
+                    ) : (
+                      !loading && <Empty description={t("catalog.empty")} />
+                    )}
+                  </Spin>
+                )}
               </section>
             </div>
           </>

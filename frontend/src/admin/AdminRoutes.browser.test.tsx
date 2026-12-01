@@ -9,6 +9,7 @@ import { App as AntApp, ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { MemoryRouter, Navigate, Route, Routes } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { AppContext } from "../contexts/AppContext";
 import { platformApi } from "../api/platform";
 import { applyPlatformDocumentTitle } from "../config/platformBrand";
@@ -1516,7 +1517,11 @@ describe("admin routes", () => {
   it("submits the password change form from user settings", async () => {
     renderWithProviders(<AdminProfilePage />);
 
-    fireEvent.click(await screen.findByText("修改密码"));
+    const changePassword = await screen.findByRole("button", {
+      name: "修改密码",
+    });
+    changePassword.focus();
+    await userEvent.keyboard("{Enter}");
     fireEvent.change(screen.getByLabelText("当前密码"), {
       target: { value: "OldPass123" },
     });
@@ -1535,6 +1540,19 @@ describe("admin routes", () => {
         passwordConfirm: "NewPass123",
       });
     });
+  });
+
+  it("opens the permissions drawer from the keyboard", async () => {
+    renderWithProviders(<AdminProfilePage />);
+
+    const viewPermissions = await screen.findByRole("button", {
+      name: "查看权限",
+    });
+    viewPermissions.focus();
+    await userEvent.keyboard("{Enter}");
+    expect(
+      await screen.findByRole("dialog", { name: "我的权限" }),
+    ).toBeVisible();
   });
 
   it("navigates from operation logs to system settings", async () => {

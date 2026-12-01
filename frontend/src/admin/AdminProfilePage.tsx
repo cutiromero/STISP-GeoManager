@@ -26,7 +26,10 @@ import type {
   AdminProfileUpdate,
 } from "../types";
 import { PermissionPanel } from "./PermissionPanel";
-import { AccountAccessCard, OwnedPermissions } from "../components/AccountAccess";
+import {
+  AccountAccessCard,
+  OwnedPermissions,
+} from "../components/AccountAccess";
 
 interface ProfileDescriptionItem {
   username: string;
@@ -99,9 +102,13 @@ function createProfileDescriptionColumns(
       key: "permissions",
       editable: false,
       render: () => (
-        <Typography.Link onClick={onManagePermissions}>
+        <Button
+          type="link"
+          style={{ paddingInline: 0 }}
+          onClick={onManagePermissions}
+        >
           {english ? "View permissions" : "查看权限"}
-        </Typography.Link>
+        </Button>
       ),
     },
     {
@@ -109,9 +116,13 @@ function createProfileDescriptionColumns(
       key: "password",
       editable: false,
       render: () => (
-        <Typography.Link onClick={onChangePassword}>
+        <Button
+          type="link"
+          style={{ paddingInline: 0 }}
+          onClick={onChangePassword}
+        >
           {english ? "Change password" : "修改密码"}
-        </Typography.Link>
+        </Button>
       ),
     },
   ];
@@ -480,13 +491,21 @@ export default function AdminProfilePage() {
         onClose={() => setPermDrawerOpen(false)}
         size="large"
       >
-        {profile?.user.permissions.canManageFeaturePermissions ? <PermissionPanel
-          mode="profile"
-          availablePermissions={profile?.availablePermissions ?? []}
-          grantedPermissions={grantedPermissions}
-          disabledPermissions={disabledPermissions}
-          onChange={handlePermissionChange}
-        /> : <OwnedPermissions items={(profile?.availablePermissions ?? []).filter(p => profile?.effectivePermissions.includes(p.id))} />}
+        {profile?.user.permissions.canManageFeaturePermissions ? (
+          <PermissionPanel
+            mode="profile"
+            availablePermissions={profile?.availablePermissions ?? []}
+            grantedPermissions={grantedPermissions}
+            disabledPermissions={disabledPermissions}
+            onChange={handlePermissionChange}
+          />
+        ) : (
+          <OwnedPermissions
+            items={(profile?.availablePermissions ?? []).filter((p) =>
+              profile?.effectivePermissions.includes(p.id),
+            )}
+          />
+        )}
       </Drawer>
     </div>
   );

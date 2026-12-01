@@ -7,7 +7,7 @@ import {
 } from "@testing-library/react";
 import { App as AntApp, ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
-import { MemoryRouter, Route, Routes } from "react-router-dom";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResourceListItem } from "../types";
 import { fallbackTaxonomyTree } from "../utils/taxonomy";
@@ -77,6 +77,10 @@ const result: ResourceListItem = {
   updatedAt: "2026-10-10T10:00:00+08:00",
 };
 
+function MapWorkspaceEntry() {
+  return <div>地理工作台入口{useLocation().search}</div>;
+}
+
 function renderCatalog() {
   return render(
     <ConfigProvider locale={zhCN} theme={{ token: { motion: false } }}>
@@ -84,7 +88,7 @@ function renderCatalog() {
         <MemoryRouter initialEntries={["/data"]}>
           <Routes>
             <Route path="/data" element={<DataCatalogPage />} />
-            <Route path="/map" element={<div>地理工作台入口</div>} />
+            <Route path="/map" element={<MapWorkspaceEntry />} />
           </Routes>
         </MemoryRouter>
       </AntApp>
@@ -167,10 +171,44 @@ describe("data catalog computation results", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("keeps computation raster results linked to the map workspace", async () => {
+  it("opens the selected map resource by ID when names match", async () => {
+    mockApi.resources.mockResolvedValue({
+      items: [
+        { ...result, id: 9, projectTagId: 2 },
+        { ...result, projectTagId: 2 },
+      ],
+    });
     renderCatalog();
-    fireEvent.click(await screen.findByRole("button", { name: "进入地图" }));
-    expect(await screen.findByText("地理工作台入口")).toBeInTheDocument();
+    const entries = await screen.findAllByRole("button", { name: "进入地图" });
+    expect(entries).toHaveLength(2);
+    fireEvent.click(entries[1]!);
+    expect(
+      await screen.findByText(/地理工作台入口\?resourceId=8&projectTagId=2/),
+    ).toBeInTheDocument();
+  });
+
+  it("removes stale filter results and retries the failed resource query in place", async () => {
+    const found = { ...result, id: 9, name: "新筛选后的影像" };
+    mockApi.resources
+      .mockResolvedValueOnce({ items: [result] })
+      .mockRejectedValueOnce(new Error("目录服务暂时无响应"))
+      .mockResolvedValueOnce({ items: [found] });
+    renderCatalog();
+    expect(await screen.findByText(result.name)).toBeVisible();
+    const search = screen.getByRole("searchbox", { name: "搜索数据名称" });
+    fireEvent.change(search, { target: { value: "筛选" } });
+    fireEvent.keyDown(search, { key: "Enter", code: "Enter", keyCode: 13 });
+    const failure = await screen.findByRole("alert");
+    expect(within(failure).getByText("数据目录加载失败")).toBeVisible();
+    expect(within(failure).getByText("目录服务暂时无响应")).toBeVisible();
+    expect(screen.queryByText(result.name)).not.toBeInTheDocument();
+    fireEvent.click(within(failure).getByRole("button", { name: "重试" }));
+    expect(await screen.findByText(found.name)).toBeVisible();
+    expect(mockApi.resources).toHaveBeenLastCalledWith({
+      excludeComputeResults: 1,
+      q: "筛选",
+    });
+    expect(screen.queryByText("数据目录加载失败")).not.toBeInTheDocument();
   });
 
   it("confirms selected names and removes only genuinely deleted resources", async () => {

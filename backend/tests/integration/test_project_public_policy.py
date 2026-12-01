@@ -249,22 +249,23 @@ def test_structured_and_document_knowledge_do_not_reinclude_public(env):
         )
         entries.append(entry.id)
         docs.append(doc.id)
-    with project_scope(
-        ProjectScope((env["project"].id,), env["project"].id, env["user"].id)
-    ):
-        assert set(visible_entries(env["user"]).values_list("id", flat=True)) == set(
-            entries
-        )
-        assert set(visible_documents(env["user"]).values_list("id", flat=True)) == set(
-            docs
-        )
+    user = env["user"]
+    project_id = env["project"].id
+    allowed = (1, project_id)
+    with project_scope(ProjectScope(allowed, project_id, user.id)):
+        assert list(visible_entries(user).values_list("id", flat=True)) == [entries[1]]
+        assert list(visible_documents(user).values_list("id", flat=True)) == [docs[1]]
+    with project_scope(ProjectScope(allowed, 1, user.id)):
+        assert list(visible_entries(user).values_list("id", flat=True)) == [entries[0]]
+        assert list(visible_documents(user).values_list("id", flat=True)) == [docs[0]]
         restrict(env)
-        assert list(visible_entries(env["user"]).values_list("id", flat=True)) == [
-            entries[1]
-        ]
-        assert list(visible_documents(env["user"]).values_list("id", flat=True)) == [
-            docs[1]
-        ]
+        with pytest.raises(PermissionDenied):
+            visible_entries(user)
+        with pytest.raises(PermissionDenied):
+            visible_documents(user)
+    with project_scope(ProjectScope((project_id,), project_id, user.id)):
+        assert list(visible_entries(user).values_list("id", flat=True)) == [entries[1]]
+        assert list(visible_documents(user).values_list("id", flat=True)) == [docs[1]]
 
 
 def test_public_chat_history_is_preserved_but_not_a_cross_project_bypass(client, env):

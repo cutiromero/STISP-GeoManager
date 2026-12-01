@@ -73,6 +73,9 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
   const [total, setTotal] = useState(0);
   const [taskPage, setTaskPage] = useState(1);
   const [taskTotal, setTaskTotal] = useState(0);
+  const [resultPage, setResultPage] = useState(1);
+  const [resultTasks, setResultTasks] = useState<ComputeTask[]>([]);
+  const [resultTotal, setResultTotal] = useState(0);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const [creating, setCreating] = useState<{
@@ -109,6 +112,9 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
       live = false;
     };
   }, [page, keyword, category, revision]);
+  const viewingResults = tab === "results";
+  const requestedTaskPage = viewingResults ? resultPage : taskPage;
+  const requestedTaskStatus = viewingResults ? "succeeded" : status;
   useEffect(() => {
     if (!user) return;
     let live = true;
@@ -122,13 +128,18 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
           (admin && data.permissions.manage_tasks)
         ) {
           const list = await computeApi.tasks({
-            page: taskPage,
-            status,
+            page: requestedTaskPage,
+            status: requestedTaskStatus,
             manage: admin && data.permissions.manage_tasks ? 1 : undefined,
           });
           if (live) {
-            setTasks(list.items);
-            setTaskTotal(list.total);
+            if (viewingResults) {
+              setResultTasks(list.items);
+              setResultTotal(list.total);
+            } else {
+              setTasks(list.items);
+              setTaskTotal(list.total);
+            }
           }
         }
       } catch (e) {
@@ -142,7 +153,14 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
       live = false;
       clearTimeout(timer);
     };
-  }, [user, taskPage, status, revision, admin]);
+  }, [
+    user,
+    requestedTaskPage,
+    requestedTaskStatus,
+    viewingResults,
+    revision,
+    admin,
+  ]);
   const onSubmitted = (task: ComputeTask) => {
     setCreating(null);
     setSelectedTask(task.id);
@@ -151,6 +169,11 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
     setRevision((r) => r + 1);
   };
   const permissions = runtime?.permissions ?? {};
+  const lacksTaskAccess = Boolean(
+    runtime &&
+    !permissions.view_own_task &&
+    !(admin && permissions.manage_tasks),
+  );
   const canAuthorAlgorithms = Boolean(
     permissions.author_algorithms || permissions.manage_algorithms,
   );
@@ -453,15 +476,18 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
         style={{ marginBottom: 20 }}
       />
       <OutputTable
-        outputs={tasks.flatMap((task) => task.outputs)}
+        outputs={resultTasks.flatMap((task) => task.outputs)}
+        projectId={project?.current ?? "1"}
         permissions={permissions}
         onChanged={() => setRevision((r) => r + 1)}
       />
       <Pagination
-        current={taskPage}
-        total={taskTotal}
+        current={resultPage}
+        total={resultTotal}
         pageSize={20}
-        onChange={setTaskPage}
+        showSizeChanger={false}
+        onChange={setResultPage}
+        hideOnSinglePage
         style={{ marginTop: 24 }}
       />
     </>
@@ -541,7 +567,14 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
       label: admin
         ? ui("任务管理", "Task management")
         : ui("我的任务", "My tasks"),
-      children: user ? (
+      children: lacksTaskAccess ? (
+        <Empty
+          description={ui(
+            "当前账号没有查看计算任务的权限",
+            "Your account does not have permission to view compute tasks",
+          )}
+        />
+      ) : user ? (
         tasksView
       ) : (
         <Empty description={ui("登录后查看任务", "Sign in to view tasks")} />
@@ -550,7 +583,20 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
     {
       key: "results",
       label: ui("计算结果", "Results"),
-      children: user ? resultView : <Empty />,
+      children: lacksTaskAccess ? (
+        <Empty
+          description={ui(
+            "当前账号没有查看计算结果的权限",
+            "Your account does not have permission to view compute results",
+          )}
+        />
+      ) : user ? (
+        resultView
+      ) : (
+        <Empty
+          description={ui("登录后查看计算结果", "Sign in to view results")}
+        />
+      ),
     },
     ...(admin
       ? [
@@ -684,10 +730,18 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
       )}
       {selectedTask && (
         <ComputeTaskDetail
+          key={selectedTask}
           id={selectedTask}
           permissions={permissions}
           onClose={() => {
             setSelectedTask(null);
+            setRevision((r) => r + 1);
+          }}
+          onRetried={(task) => {
+            setSelectedTask(task.id);
+            setStatus(undefined);
+            setTaskPage(1);
+            setTab("tasks");
             setRevision((r) => r + 1);
           }}
           onCopy={(task) => {

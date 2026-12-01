@@ -98,6 +98,13 @@ function RouteLoading() {
   );
 }
 
+function KnowledgeLinkRedirect() {
+  const { search, hash } = useLocation();
+  return (
+    <Navigate to={{ pathname: "/knowledge-base", search, hash }} replace />
+  );
+}
+
 const startupRetryDelaysMs = [300, 700, 1200, 2000];
 
 export default function App({
@@ -324,6 +331,10 @@ export default function App({
               <Route element={<RequireAuth />}>
                 <Route path="/business-flows" element={<BusinessFlowsPage />} />
                 <Route path="/knowledge-base" element={<KnowledgeBasePage />} />
+                <Route
+                  path="/resources/knowledge-base"
+                  element={<KnowledgeLinkRedirect />}
+                />
                 <Route
                   path="/projects/manage"
                   element={<Navigate to="/admin/projects" replace />}

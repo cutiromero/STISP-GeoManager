@@ -47,17 +47,77 @@ beforeEach(() => {
     new Error("No schema in fixture"),
   );
 });
-function show() {
+function show(path = "/nongeo?domainType=genome&categoryCode=test") {
   return render(
     <AntApp>
-      <MemoryRouter
-        initialEntries={["/nongeo?domainType=genome&categoryCode=test"]}
-      >
+      <MemoryRouter initialEntries={[path]}>
         <NonGeoPage />
       </MemoryRouter>
     </AntApp>,
   );
 }
+
+it("reads a linked table by resource ID and requests the next page", async () => {
+  projectState.current = "3";
+  projectState.projects = [
+    { id: 3, code: "qa", name: "隔离项目", isActive: true },
+  ];
+  const query = vi
+    .spyOn(api, "nonGeoQuery")
+    .mockImplementation(async (id, { limit = 25, offset = 0 } = {}) => ({
+      ...demo.table,
+      resourceId: id,
+      resourceName: "观测结果",
+      totalCount: 30,
+      returnedCount: 1,
+      limit,
+      offset,
+      fields: [
+        {
+          name: "name",
+          description: "记录",
+          type: "string",
+          nullable: false,
+          sampleValues: [],
+        },
+      ],
+      rows: [{ name: offset ? "下一页记录" : "第一页记录" }],
+    }));
+  const { container } = show(
+    "/nongeo?resourceId=7&projectTagId=3&resourceQ=重复名称",
+  );
+  expect(
+    await screen.findByRole("heading", { name: "观测结果" }),
+  ).toBeVisible();
+  expect(await screen.findByText("第一页记录")).toBeVisible();
+  expect(api.resources).not.toHaveBeenCalled();
+  expect(query).toHaveBeenCalledWith(
+    7,
+    { limit: 25, offset: 0 },
+    expect.any(AbortSignal),
+  );
+  fireEvent.click(container.querySelector(".ant-pagination-next button")!);
+  expect(await screen.findByText("下一页记录")).toBeVisible();
+  expect(query).toHaveBeenLastCalledWith(
+    7,
+    { limit: 25, offset: 25 },
+    expect.any(AbortSignal),
+  );
+});
+
+it("keeps linked resources out of the showcase and waits for the matching project or query grant", () => {
+  const query = vi.spyOn(api, "nonGeoQuery");
+  const first = show("/nongeo?resourceId=7&projectTagId=3");
+  expect(screen.getByText("请在表格所属项目中打开")).toBeVisible();
+  first.unmount();
+  permissionState.canQueryData = false;
+  show("/nongeo?resourceId=7&projectTagId=1");
+  expect(screen.getByText("当前账号暂无数据查询权限")).toBeVisible();
+  expect(
+    screen.queryByText("胡杨群落物种功能性状演示数据"),
+  ).not.toBeInTheDocument();
+  expect(query).not.toHaveBeenCalled();
+});
 it("shows only the poplar showcase without loading project or algorithm test data", async () => {
   vi.mocked(api.resources).mockResolvedValue({
     items: [

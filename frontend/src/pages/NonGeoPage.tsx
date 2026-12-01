@@ -30,8 +30,10 @@ import {
 import type { TableProps } from "antd";
 import type { TFunction } from "i18next";
 import type { ReactNode } from "react";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Link, useSearchParams } from "react-router-dom";
+import { api } from "../api/client";
 import WorkspaceHeader from "../components/WorkspaceHeader";
 import { platformBrand } from "../config/platformBrand";
 import { useAppContext } from "../contexts/AppContext";
@@ -74,6 +76,211 @@ const poplarShowcaseProjectCodes = new Set([
 ]);
 
 export default function NonGeoPage() {
+  const [params] = useSearchParams();
+  const rawId = params.get("resourceId");
+  const name = params.get("resourceQ")?.trim();
+  if (rawId === null && !name) return <NonGeoShowcase />;
+
+  return (
+    <LinkedNonGeoTable
+      key={`${rawId}:${name ?? ""}:${params.get("projectTagId") ?? ""}`}
+      rawId={rawId}
+      name={name}
+      projectId={params.get("projectTagId")}
+    />
+  );
+}
+
+const tablePageSize = 25;
+
+function LinkedNonGeoTable({
+  rawId,
+  name,
+  projectId,
+}: {
+  rawId: string | null;
+  name?: string;
+  projectId: string | null;
+}) {
+  const { user } = useAppContext();
+  const project = useProjectContext();
+  const ui = useComputeText();
+  const canBrowseData = Boolean(user?.permissions?.canBrowseData);
+  const canQueryData = Boolean(user?.permissions?.canQueryData);
+  const validId =
+    rawId === null ||
+    (/^[1-9]\d*$/.test(rawId) && Number.isSafeInteger(Number(rawId)));
+  const matchesProject = Boolean(
+    project?.current && (!projectId || project.current === projectId),
+  );
+  const [page, setPage] = useState(1);
+  const [refresh, setRefresh] = useState(0);
+  const [result, setResult] = useState<{
+    project: string;
+    userId: number | undefined;
+    data: NonGeoTableQueryResult | null;
+    error?: string;
+  }>();
+  const currentResult =
+    result && result.project === project?.current && result.userId === user?.id
+      ? result
+      : undefined;
+  const data = currentResult?.data ?? null;
+  const error = currentResult?.error;
+  const offset = (page - 1) * tablePageSize;
+  const querying =
+    validId &&
+    canBrowseData &&
+    canQueryData &&
+    matchesProject &&
+    !error &&
+    data?.offset !== offset;
+
+  useEffect(() => {
+    if (
+      !validId ||
+      !canBrowseData ||
+      !canQueryData ||
+      !matchesProject ||
+      !project?.current
+    )
+      return;
+    const scope = { project: project.current, userId: user?.id };
+    const controller = new AbortController();
+    async function read() {
+      let id = Number(rawId);
+      if (rawId === null) {
+        const { items } = await api.resources({ q: name });
+        controller.signal.throwIfAborted();
+        const matches = items.filter(
+          (item) =>
+            item.name === name &&
+            (item.dataType === "table" || item.dataType === "gene"),
+        );
+        if (matches.length !== 1)
+          throw new Error("请在数据资源目录按文件选择要查看的表格");
+        id = matches[0]!.id;
+      }
+      return api.nonGeoQuery(
+        id,
+        { limit: tablePageSize, offset },
+        controller.signal,
+      );
+    }
+    void read().then(
+      (data) => {
+        if (!controller.signal.aborted) setResult({ ...scope, data });
+      },
+      (failure: unknown) => {
+        if (!controller.signal.aborted)
+          setResult({
+            ...scope,
+            data: null,
+            error: failure instanceof Error ? failure.message : String(failure),
+          });
+      },
+    );
+    return () => controller.abort();
+  }, [
+    rawId,
+    name,
+    project?.current,
+    user?.id,
+    offset,
+    refresh,
+    matchesProject,
+    validId,
+    canBrowseData,
+    canQueryData,
+  ]);
+
+  const columns = useMemo(() => nonGeoColumns(data?.fields ?? []), [data]);
+  return (
+    <Layout className="workspace">
+      <WorkspaceHeader activeTab="nongeo" canBrowseData={canBrowseData} />
+      <div className="workspace-body workspace-body-nongeo nongeo-simple">
+        <main className="nongeo-stage">
+          <section className="nongeo-panel nongeo-analysis-panel nongeo-linked-table">
+            <div className="nongeo-analysis-head">
+              <Typography.Title level={2}>
+                {data?.resourceName ?? name ?? ui("表格明细", "Table records")}
+              </Typography.Title>
+              <Link to="/resources/catalog">
+                {ui("返回数据资源目录", "Back to data catalogue")}
+              </Link>
+            </div>
+            {!canBrowseData ? (
+              <PermissionEmpty />
+            ) : !canQueryData ? (
+              <Alert
+                showIcon
+                type="info"
+                title={ui(
+                  "当前账号暂无数据查询权限",
+                  "This account cannot query data",
+                )}
+              />
+            ) : !validId ? (
+              <Alert
+                showIcon
+                type="error"
+                title={ui("表格链接无效", "Invalid table link")}
+              />
+            ) : !matchesProject ? (
+              <Alert
+                showIcon
+                type="info"
+                title={ui(
+                  "请在表格所属项目中打开",
+                  "Open the table in its project",
+                )}
+                action={
+                  projectId &&
+                  project?.projects.some(
+                    (item) => item.isActive && String(item.id) === projectId,
+                  ) ? (
+                    <Button onClick={() => project.choose(projectId)}>
+                      {ui("切换到表格项目", "Switch to the table project")}
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ) : (
+              <>
+                {error && (
+                  <Alert
+                    showIcon
+                    type="error"
+                    title={ui("无法读取表格", "Unable to read the table")}
+                    description={error}
+                  />
+                )}
+                <TableContent
+                  data={data}
+                  columns={columns}
+                  querying={querying}
+                  onQuery={() => {
+                    setResult(undefined);
+                    setRefresh((value) => value + 1);
+                  }}
+                  pagination={{
+                    current: page,
+                    pageSize: tablePageSize,
+                    total: data?.totalCount ?? 0,
+                    showSizeChanger: false,
+                    onChange: setPage,
+                  }}
+                />
+              </>
+            )}
+          </section>
+        </main>
+      </div>
+    </Layout>
+  );
+}
+
+function NonGeoShowcase() {
   const { user } = useAppContext();
   const projectContext = useProjectContext();
   const ui = useComputeText();
@@ -119,20 +326,10 @@ export default function NonGeoPage() {
     numericDistributions.find((item) => item.field === selectedMetricField) ??
     numericDistributions[0] ??
     null;
-  const tableColumns = useMemo<TableProps<TableRow>["columns"]>(() => {
-    const fields = tableData?.fields.slice(0, 8) ?? [];
-    return fields.map((field) => ({
-      title: (
-        <span className="nongeo-table-heading">
-          <span>{field.description || field.name}</span>
-        </span>
-      ),
-      dataIndex: field.name,
-      key: field.name,
-      ellipsis: true,
-      render: (value: TableRow[string]) => valueLabel(value),
-    }));
-  }, [tableData]);
+  const tableColumns = useMemo(
+    () => nonGeoColumns(tableData?.fields.slice(0, 8) ?? []),
+    [tableData],
+  );
 
   const tabs = useMemo(
     () => [
@@ -525,16 +722,34 @@ function TraitsContent({
   );
 }
 
+function nonGeoColumns(
+  fields: NonGeoTableQueryResult["fields"],
+): TableProps<TableRow>["columns"] {
+  return fields.map((field) => ({
+    title: (
+      <span className="nongeo-table-heading">
+        <span>{field.description || field.name}</span>
+      </span>
+    ),
+    dataIndex: field.name,
+    key: field.name,
+    ellipsis: true,
+    render: (value: TableRow[string]) => valueLabel(value),
+  }));
+}
+
 function TableContent({
   data,
   columns,
   querying,
   onQuery,
+  pagination,
 }: {
   data: NonGeoTableQueryResult | null;
   columns: TableProps<TableRow>["columns"];
   querying: boolean;
   onQuery: () => void;
+  pagination?: TableProps<TableRow>["pagination"];
 }) {
   const { t } = useTranslation();
   return (
@@ -558,8 +773,9 @@ function TableContent({
         columns={columns}
         dataSource={data?.rows ?? []}
         rowKey={stableRowKey}
-        pagination={{ pageSize: 8, showSizeChanger: false }}
-        scroll={{ x: 920 }}
+        loading={querying}
+        pagination={pagination ?? { pageSize: 8, showSizeChanger: false }}
+        scroll={{ x: Math.max(920, (columns?.length ?? 0) * 120) }}
       />
     </div>
   );

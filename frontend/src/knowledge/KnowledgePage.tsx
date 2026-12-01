@@ -131,10 +131,18 @@ function KnowledgeWorkspace({
   projectName?: string;
 }) {
   const { message } = App.useApp();
+  const project = useProjectContext();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const linkedEntry = Number(searchParams.get("entryId"));
   const linkedProject = searchParams.get("projectTagId");
+  const linkedProjectMismatch =
+    Number.isSafeInteger(linkedEntry) &&
+    linkedEntry > 0 &&
+    Boolean(linkedProject && linkedProject !== String(currentProject));
+  const linkedProjectAvailable = project?.projects.some(
+    (item) => item.isActive && String(item.id) === linkedProject,
+  );
   const [data, setData] = useState<KnowledgeEntryList | null>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<string>();
@@ -280,6 +288,24 @@ function KnowledgeWorkspace({
             </p>
           </div>
         </header>
+        {linkedProjectMismatch && (
+          <Alert
+            showIcon
+            type="info"
+            title={
+              linkedProjectAvailable
+                ? "请在条目所属项目查看知识依据"
+                : "当前账号无法访问该知识条目所属项目"
+            }
+            action={
+              linkedProjectAvailable && linkedProject ? (
+                <Button onClick={() => project?.choose(linkedProject)}>
+                  切换到条目项目
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
         <Tabs
           activeKey={section}
           onChange={setSection}

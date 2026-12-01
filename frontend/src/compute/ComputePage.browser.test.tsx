@@ -6,7 +6,7 @@ import {
   waitFor,
   within,
 } from "@testing-library/react";
-import { MemoryRouter } from "react-router-dom";
+import { MemoryRouter, useLocation } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import type {
@@ -57,6 +57,7 @@ vi.mock("../projects/ProjectContext", () => ({
   }),
 }));
 import ComputePage from "./ComputePage";
+import { OutputTable } from "./ComputeTaskDetail";
 import ComputeTaskForm from "./ComputeTaskForm";
 
 const version: ComputeVersion = {
@@ -189,6 +190,33 @@ const task: ComputeTask = {
   attemptCount: 1,
 };
 
+const completed: ComputeTask = {
+  ...task,
+  id: "task-completed",
+  name: "面积汇总",
+  status: "succeeded",
+  stage: "计算完成",
+  progress: 100,
+  outputs: [
+    {
+      id: 1,
+      key: "result",
+      label: "区域面积汇总表",
+      kind: "table",
+      fileName: "summary.csv",
+      sizeBytes: 180,
+      checksum: "abc",
+      metadata: {},
+      expired: false,
+      importStatus: "none",
+      resourceId: null,
+      importError: "",
+      downloadUrl: "",
+      previewUrl: "",
+    },
+  ],
+};
+
 describe("计算任务排布", () => {
   it.each([1600, 390])(
     "在 %s 像素下保持长任务、状态与操作在页面范围内",
@@ -288,6 +316,130 @@ describe("计算任务排布", () => {
       ),
     );
     view.unmount();
+  });
+
+  it("计算结果独立于我的任务状态筛选", async () => {
+    const running = { items: [task], total: 1 };
+    const succeeded = { items: [completed], total: 1 };
+    api.tasks.mockImplementation(async ({ status }) =>
+      status === "running" ? running : succeeded,
+    );
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "我的任务" }));
+    const list = await screen.findByRole("region", { name: "计算任务列表" });
+    fireEvent.mouseDown(within(list).getByLabelText("筛选任务状态"));
+    fireEvent.click(
+      await screen.findByText("计算中", {
+        selector: ".ant-select-item-option-content",
+      }),
+    );
+    await within(list).findByRole("button", { name: longTaskName });
+    fireEvent.click(screen.getByRole("tab", { name: "计算结果" }));
+    expect(await screen.findByText("区域面积汇总表")).toBeVisible();
+    expect(api.tasks).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: "succeeded", page: 1 }),
+    );
+    fireEvent.click(screen.getByRole("tab", { name: "我的任务" }));
+    expect(
+      within(list).getByRole("button", { name: longTaskName }),
+    ).toBeVisible();
+    await waitFor(() =>
+      expect(api.tasks).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: "running", page: 1 }),
+      ),
+    );
+  });
+
+  it("计算任务和结果分别说明账号权限", async () => {
+    api.runtime.mockResolvedValue({
+      ...runtime,
+      permissions: { view_own_task: false, submit_task: false },
+    });
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "我的任务" }));
+    expect(
+      await screen.findByText("当前账号没有查看计算任务的权限"),
+    ).toBeVisible();
+    fireEvent.click(screen.getByRole("tab", { name: "计算结果" }));
+    expect(
+      await screen.findByText("当前账号没有查看计算结果的权限"),
+    ).toBeVisible();
+    expect(api.tasks).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { kind: "table", mapUrl: "", url: "/nongeo?resourceId=33&projectTagId=2" },
+    { kind: "raster", mapUrl: "", url: "/map?resourceId=33&projectTagId=2" },
+    {
+      kind: "vector",
+      mapUrl: "/map?resourceId=33&projectTagId=2&displayGeometry=1",
+      url: "/map?resourceId=33&projectTagId=2&displayGeometry=1",
+    },
+  ])("按资源编号打开已入库的 $kind 结果", async ({ kind, mapUrl, url }) => {
+    function RouteDestination() {
+      const { pathname, search } = useLocation();
+      return <span>{pathname + search}</span>;
+    }
+    const output = {
+      ...completed.outputs[0]!,
+      kind,
+      resourceId: 33,
+      importStatus: "ready" as const,
+      mapUrl,
+    };
+    render(
+      <AntApp>
+        <MemoryRouter>
+          <RouteDestination />
+          <OutputTable
+            outputs={[output]}
+            projectId="2"
+            permissions={runtime.permissions}
+            onChanged={() => {}}
+          />
+        </MemoryRouter>
+      </AntApp>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "查看已入库数据" }));
+    expect(await screen.findByText(url)).toBeVisible();
+  });
+
+  it("重新排队后打开新任务并防止连点提交", async () => {
+    const failed: ComputeTask = {
+      ...task,
+      id: "task-failed",
+      status: "failed",
+    };
+    const retried: ComputeTask = {
+      ...task,
+      id: "task-retried",
+      status: "queued",
+      stage: "等待计算资源",
+      retryOf: failed.id,
+    };
+    let resolveRetry: (value: ComputeTask) => void = () => {};
+    const pending = new Promise<ComputeTask>((resolve) => {
+      resolveRetry = resolve;
+    });
+    api.tasks.mockResolvedValue({ items: [failed], total: 1 });
+    api.task.mockImplementation(async (id) =>
+      id === retried.id ? retried : failed,
+    );
+    api.action.mockImplementation(async (_id, action) =>
+      action === "retry" ? pending : failed,
+    );
+    show();
+    fireEvent.click(await screen.findByRole("tab", { name: "我的任务" }));
+    fireEvent.click(await screen.findByRole("button", { name: "查看详情" }));
+    const retry = await screen.findByRole("button", { name: "重新排队" });
+    fireEvent.click(retry);
+    fireEvent.click(retry);
+    expect(
+      api.action.mock.calls.filter(([, action]) => action === "retry"),
+    ).toEqual([[failed.id, "retry"]]);
+    resolveRetry(retried);
+    expect(await screen.findByText(retried.id)).toBeVisible();
+    expect(api.task).toHaveBeenLastCalledWith(retried.id);
   });
 });
 

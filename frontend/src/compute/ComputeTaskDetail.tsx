@@ -27,10 +27,12 @@ import ShareButton from "../sharing/ShareButton";
 
 export function OutputTable({
   outputs,
+  projectId,
   permissions,
   onChanged,
 }: {
   outputs: ComputeOutput[];
+  projectId: string | number;
   permissions: ComputeRuntimeStatus["permissions"];
   onChanged: () => void;
 }) {
@@ -67,6 +69,16 @@ export function OutputTable({
       if (alive.current) setBusy(null);
     }
   };
+  function importedDataUrl(output: ComputeOutput) {
+    if (!output.resourceId) return;
+    const query = new URLSearchParams({
+      resourceId: String(output.resourceId),
+      projectTagId: String(projectId),
+    });
+    if (output.kind === "vector" || output.kind === "raster")
+      return output.mapUrl || `/map?${query}`;
+    if (output.kind === "table") return `/nongeo?${query}`;
+  }
   return (
     <>
       <Table
@@ -118,73 +130,73 @@ export function OutputTable({
           {
             title: ui("操作", "Actions"),
             key: "actions",
-            render: (_, output) => (
-              <Space wrap>
-                <ShareButton
-                  kind="compute_output"
-                  objectId={output.id}
-                  name={output.label || output.fileName}
-                  disabled={output.expired || !permissions.download_outputs}
-                />
-                <Button
-                  size="small"
-                  disabled={output.expired}
-                  loading={busy === output.id}
-                  onClick={() =>
-                    perform(output.id, async () => {
-                      const data = await computeApi.preview(output.id);
-                      if (alive.current) setPreview(data);
-                    })
-                  }
-                >
-                  {ui("预览", "Preview")}
-                </Button>
-                <Button
-                  size="small"
-                  disabled={output.expired || !permissions.download_outputs}
-                  onClick={() =>
-                    perform(output.id, () =>
-                      downloadComputeFile(output.downloadUrl, output.fileName),
-                    )
-                  }
-                >
-                  {ui("下载", "Download")}
-                </Button>
-                {output.resourceId ? (
+            render: (_, output) => {
+              const importedUrl = importedDataUrl(output);
+              return (
+                <Space wrap>
+                  <ShareButton
+                    kind="compute_output"
+                    objectId={output.id}
+                    name={output.label || output.fileName}
+                    disabled={output.expired || !permissions.download_outputs}
+                  />
                   <Button
                     size="small"
-                    onClick={() =>
-                      navigate(
-                        `/resources/catalog?resourceId=${output.resourceId}`,
-                      )
-                    }
-                  >
-                    {ui("查看已入库数据", "Open imported data")}
-                  </Button>
-                ) : (
-                  <Button
-                    size="small"
-                    disabled={
-                      output.expired ||
-                      output.kind === "archive" ||
-                      !permissions.import_outputs ||
-                      output.importStatus === "deleted" ||
-                      ["queued", "running"].includes(output.importStatus)
-                    }
+                    disabled={output.expired}
                     loading={busy === output.id}
                     onClick={() =>
+                      perform(output.id, async () => {
+                        const data = await computeApi.preview(output.id);
+                        if (alive.current) setPreview(data);
+                      })
+                    }
+                  >
+                    {ui("预览", "Preview")}
+                  </Button>
+                  <Button
+                    size="small"
+                    disabled={output.expired || !permissions.download_outputs}
+                    onClick={() =>
                       perform(output.id, () =>
-                        computeApi.importOutput(output.id),
+                        downloadComputeFile(
+                          output.downloadUrl,
+                          output.fileName,
+                        ),
                       )
                     }
                   >
-                    {output.importStatus === "failed"
-                      ? ui("重试入库", "Retry import")
-                      : ui("存入数据资源", "Import into data resources")}
+                    {ui("下载", "Download")}
                   </Button>
-                )}
-              </Space>
-            ),
+                  {importedUrl && (
+                    <Button size="small" onClick={() => navigate(importedUrl)}>
+                      {ui("查看已入库数据", "Open imported data")}
+                    </Button>
+                  )}
+                  {!output.resourceId && (
+                    <Button
+                      size="small"
+                      disabled={
+                        output.expired ||
+                        output.kind === "archive" ||
+                        !permissions.import_outputs ||
+                        output.importStatus === "deleted" ||
+                        ["queued", "running"].includes(output.importStatus)
+                      }
+                      loading={busy === output.id}
+                      onClick={() =>
+                        perform(output.id, () =>
+                          computeApi.importOutput(output.id),
+                        )
+                      }
+                    >
+                      {output.importStatus === "failed"
+                        ? ui("重试入库", "Retry import")
+                        : ui("存入数据资源", "Import into data resources")}
+                    </Button>
+                  )}
+                </Space>
+              );
+            },
           },
         ]}
       />
@@ -244,11 +256,13 @@ export default function ComputeTaskDetail({
   id,
   permissions,
   onClose,
+  onRetried,
   onCopy,
 }: {
   id: string;
   permissions: ComputeRuntimeStatus["permissions"];
   onClose: () => void;
+  onRetried: (task: ComputeTask) => void;
   onCopy: (task: ComputeTask) => void;
 }) {
   const ui = useComputeText();
@@ -256,6 +270,17 @@ export default function ComputeTaskDetail({
   const [task, setTask] = useState<ComputeTask | null>(null);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
+  const [pendingAction, setPendingAction] = useState<"cancel" | "retry" | null>(
+    null,
+  );
+  const actionInFlight = useRef(false);
+  const active = useRef(false);
+  useEffect(() => {
+    active.current = true;
+    return () => {
+      active.current = false;
+    };
+  }, []);
   useEffect(() => {
     let live = true;
     let timer: ReturnType<typeof setTimeout>;
@@ -279,18 +304,31 @@ export default function ComputeTaskDetail({
     };
   }, [id, revision]);
   const action = async (value: "cancel" | "retry") => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
+    setPendingAction(value);
     try {
-      await computeApi.action(id, value);
+      const updated = await computeApi.action(id, value);
+      if (!active.current) return;
       message.success(ui("操作已提交", "Action submitted"));
-      setRevision((r) => r + 1);
+      if (value === "retry") {
+        onRetried(updated);
+      } else {
+        setTask(updated);
+        setRevision((r) => r + 1);
+      }
     } catch (e) {
-      if (e instanceof Error) message.error(e.message);
+      if (active.current && e instanceof Error) message.error(e.message);
+    } finally {
+      actionInFlight.current = false;
+      if (active.current) setPendingAction(null);
     }
   };
   return (
     <Drawer
       open
-      width={900}
+      size={900}
+      loading={!task && !error}
       title={task?.name ?? ui("任务详情", "Task details")}
       onClose={onClose}
     >
@@ -361,13 +399,20 @@ export default function ComputeTaskDetail({
           <Space>
             {["queued", "running", "validating"].includes(task.status) &&
               permissions.cancel_own_task && (
-                <Button danger onClick={() => action("cancel")}>
+                <Button
+                  danger
+                  loading={pendingAction === "cancel"}
+                  onClick={() => void action("cancel")}
+                >
                   {ui("取消任务", "Cancel task")}
                 </Button>
               )}
             {["failed", "cancelled", "interrupted"].includes(task.status) &&
               permissions.submit_task && (
-                <Button onClick={() => action("retry")}>
+                <Button
+                  loading={pendingAction === "retry"}
+                  onClick={() => void action("retry")}
+                >
                   {ui("重新排队", "Retry")}
                 </Button>
               )}
@@ -410,6 +455,7 @@ export default function ComputeTaskDetail({
           </Typography.Title>
           <OutputTable
             outputs={task.outputs}
+            projectId={task.projectTagId}
             permissions={permissions}
             onChanged={() => setRevision((r) => r + 1)}
           />

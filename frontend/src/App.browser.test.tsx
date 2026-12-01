@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import App from "./App";
 import { registerForbiddenHandler } from "./api/client";
 import { platformApi } from "./api/platform";
+import { knowledgeApi } from "./api/knowledge";
 import { appTheme } from "./theme";
 import platformStyles from "./styles.css?inline";
 import type {
@@ -675,6 +676,29 @@ describe("application critical flows", () => {
     });
   });
 
+  it("keeps project and entry parameters on legacy knowledge links", async () => {
+    mockApi.me.mockResolvedValueOnce({ authenticated: true, user: normalUser });
+    const entries = vi.spyOn(knowledgeApi, "entries").mockResolvedValue({
+      items: [],
+      total: 0,
+      categories: [],
+      canEdit: false,
+    });
+    const entry = vi
+      .spyOn(knowledgeApi, "entry")
+      .mockRejectedValueOnce(new Error("知识链接测试"));
+    try {
+      renderApp("/resources/knowledge-base?projectTagId=1&entryId=12");
+      await screen.findByRole("tab", { name: "格式化知识" });
+      expect(entry).toHaveBeenCalledWith(12, {
+        signal: expect.any(AbortSignal),
+      });
+    } finally {
+      entries.mockRestore();
+      entry.mockRestore();
+    }
+  });
+
   it("exits directly to login while a project refresh and logout confirmation are pending", async () => {
     mockApi.me.mockResolvedValueOnce({ authenticated: true, user: normalUser });
     let finishLogout: (value: { detail: string }) => void = () => {};
@@ -934,7 +958,7 @@ describe("application critical flows", () => {
         limit: 30000,
       });
     });
-    fireEvent.click(screen.getByRole("tab", { name: /图层/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "工程", exact: true }));
     await waitFor(() => {
       const layerItems = screen.getAllByRole("treeitem");
       expect(
@@ -1000,7 +1024,7 @@ describe("application critical flows", () => {
     ).not.toBeInTheDocument();
     expect(mockApi.renderRasterAsync).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole("tab", { name: /图层/ }));
+    fireEvent.click(screen.getByRole("tab", { name: "工程", exact: true }));
     await waitFor(() => {
       const layerItems = screen.getAllByRole("treeitem");
       expect(
@@ -1187,13 +1211,14 @@ describe("application critical flows", () => {
         limit: 30000,
       });
     });
-    fireEvent.click(screen.getByRole("tab", { name: /图层/ }));
-    await waitFor(() => {
-      const rangeSwitches = screen
-        .getAllByRole("switch")
-        .filter((item) => item.getAttribute("aria-label")?.includes("范围"));
-      expect(rangeSwitches.length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByRole("tab", { name: "工程", exact: true }));
+    const layer = await screen.findByRole("treeitem", {
+      name: "塔里木河胡杨样地监测点",
     });
+    fireEvent.contextMenu(layer, { clientX: 160, clientY: 240 });
+    const locate = await screen.findByRole("menuitem", { name: /定位$/ });
+    await waitFor(() => expect(locate).toBeVisible());
+    fireEvent.keyDown(locate, { key: "Escape" });
 
     const adminButton = screen.getByRole("button", { name: /后台管理/ });
     fireEvent.mouseEnter(adminButton);

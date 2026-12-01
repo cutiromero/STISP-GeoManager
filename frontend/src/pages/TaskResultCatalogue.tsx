@@ -85,6 +85,8 @@ export default function TaskResultCatalogue({
       setPublishing(false);
     }
   };
+  const taskUrl = (taskId: string) =>
+    `/compute?task=${taskId}&projectTagId=${projectId}`;
   const rows = result?.items ?? [];
   return (
     <section
@@ -120,90 +122,112 @@ export default function TaskResultCatalogue({
         ) : rows.length ? (
           <Collapse
             defaultActiveKey={groupId ? [groupId] : []}
-            items={rows.map((group) => ({
-              key: group.id,
-              label: (
-                <div className="task-result-heading">
-                  <strong>{group.name}</strong>
-                  <span>
-                    {new Date(group.createdAt).toLocaleString("zh-CN", {
-                      hour12: false,
-                    })}
-                  </span>
-                  <Tag>{group.total} 项成果</Tag>
-                </div>
-              ),
-              children: (
-                <>
-                  <ul className="task-result-files">
-                    {group.items.map((item) => (
-                      <li key={item.id}>
-                        <div>
-                          <strong>{item.name}</strong>
-                          <small>
-                            {item.taskName} · {item.kind}
-                          </small>
-                        </div>
-                        <Space wrap>
-                          {item.registered && <Tag color="green">正式成果</Tag>}
-                          {item.kind === "raster" || item.kind === "vector" ? (
-                            <Link
-                              to={`/map?resourceId=${item.resourceId}&projectTagId=${projectId}`}
-                            >
-                              查看地图
-                            </Link>
-                          ) : item.kind === "table" ? (
-                            <Link
-                              to={`/nongeo?resourceQ=${encodeURIComponent(item.name)}&projectTagId=${projectId}`}
-                            >
-                              查看表格
-                            </Link>
-                          ) : null}
-                          {item.downloadUrl && (
-                            <Button
-                              size="small"
-                              onClick={() =>
-                                void downloadComputeFile(
-                                  item.downloadUrl!,
-                                  item.fileName,
-                                ).catch(() => message.error("暂时无法下载成果"))
-                              }
-                            >
-                              下载
-                            </Button>
-                          )}
-                          {!item.registered && item.canRegister && (
-                            <Button
-                              size="small"
-                              type="primary"
-                              onClick={() => {
-                                setSelection(item);
-                                setFailure("");
-                              }}
-                            >
-                              登记为正式成果
-                            </Button>
-                          )}
-                        </Space>
-                      </li>
-                    ))}
-                  </ul>
-                  {group.total > group.items.length && (
-                    <Alert
-                      type="info"
-                      title="此处预览前 100 项。其余文件可从所属计算任务查看。"
-                    />
-                  )}
-                  {group.workflowId && (
-                    <Link
-                      to={`/business-flows?run=${group.workflowId}&projectTagId=${projectId}`}
-                    >
-                      查看业务流任务
-                    </Link>
-                  )}
-                </>
-              ),
-            }))}
+            items={rows.map((group) => {
+              const independentTask = group.items.some(
+                (item) => item.taskId === group.id,
+              );
+              const groupLink = independentTask ? (
+                <Link to={taskUrl(group.id)}>查看计算任务</Link>
+              ) : group.workflowId ? (
+                <Link
+                  to={`/business-flows?run=${group.workflowId}&projectTagId=${projectId}`}
+                >
+                  查看业务流任务
+                </Link>
+              ) : null;
+              return {
+                key: group.id,
+                label: (
+                  <div className="task-result-heading">
+                    <strong>{group.name}</strong>
+                    <span>
+                      {new Date(group.createdAt).toLocaleString("zh-CN", {
+                        hour12: false,
+                      })}
+                    </span>
+                    <Tag>{group.total} 项成果</Tag>
+                  </div>
+                ),
+                children: (
+                  <>
+                    <ul className="task-result-files">
+                      {group.items.map((item) => (
+                        <li key={item.id}>
+                          <div>
+                            <strong>{item.name}</strong>
+                            <small>
+                              {independentTask || !item.taskId ? (
+                                item.taskName
+                              ) : (
+                                <Link to={taskUrl(item.taskId)}>
+                                  {item.taskName}
+                                </Link>
+                              )}{" "}
+                              · {item.kind}
+                            </small>
+                          </div>
+                          <Space wrap>
+                            {item.registered && (
+                              <Tag color="green">正式成果</Tag>
+                            )}
+                            {item.kind === "raster" ||
+                            item.kind === "vector" ? (
+                              <Link
+                                to={`/map?resourceId=${item.resourceId}&projectTagId=${projectId}`}
+                              >
+                                查看地图
+                              </Link>
+                            ) : item.kind === "table" ? (
+                              <Link
+                                to={`/nongeo?resourceId=${item.resourceId}&projectTagId=${projectId}`}
+                              >
+                                查看表格
+                              </Link>
+                            ) : null}
+                            {item.downloadUrl && (
+                              <Button
+                                size="small"
+                                onClick={() =>
+                                  void downloadComputeFile(
+                                    item.downloadUrl!,
+                                    item.fileName,
+                                  ).catch(() =>
+                                    message.error("暂时无法下载成果"),
+                                  )
+                                }
+                              >
+                                下载
+                              </Button>
+                            )}
+                            {!item.registered && item.canRegister && (
+                              <Button
+                                size="small"
+                                type="primary"
+                                onClick={() => {
+                                  setSelection(item);
+                                  setFailure("");
+                                }}
+                              >
+                                登记为正式成果
+                              </Button>
+                            )}
+                          </Space>
+                        </li>
+                      ))}
+                    </ul>
+                    {group.total > group.items.length ? (
+                      <Alert
+                        type="info"
+                        title={`此处显示前 ${group.items.length} 项。在所属计算任务中查看完整输出。`}
+                        description={groupLink}
+                      />
+                    ) : (
+                      groupLink
+                    )}
+                  </>
+                ),
+              };
+            })}
           />
         ) : (
           !loading && <Empty description="没有可见的已入库任务成果" />

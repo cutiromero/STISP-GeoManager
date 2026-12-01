@@ -47,6 +47,10 @@
   padding: 24px;
   overflow: auto;
 }
+.nongeo-simple .nongeo-linked-table {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
 .workspace-body-nongeo.nongeo-simple .nongeo-analysis-head {
   align-items: flex-start;
   padding-bottom: 16px;

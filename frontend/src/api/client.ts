@@ -1562,10 +1562,14 @@ export const api = {
     requestJson<NonGeoAnalytics>(
       `/api/catalog/resources/${resourceId}/nongeo-analysis/`,
     ),
-  nonGeoQuery: (resourceId: number, payload: NonGeoTableQueryPayload = {}) =>
+  nonGeoQuery: (
+    resourceId: number,
+    payload: NonGeoTableQueryPayload = {},
+    signal?: AbortSignal,
+  ) =>
     requestJson<NonGeoTableQueryResult>(
       `/api/catalog/resources/${resourceId}/nongeo-query/`,
-      { method: "POST", body: payload },
+      { method: "POST", body: payload, signal },
     ),
   queryResource: (
     resource: ResourceListItem,

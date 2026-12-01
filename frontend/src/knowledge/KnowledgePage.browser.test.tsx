@@ -13,6 +13,7 @@ import { userEvent } from "vitest/browser";
 import type { KnowledgeEntry } from "../api/generated/types.gen";
 
 const scope = vi.hoisted(() => ({ current: "2" }));
+const chooseProject = vi.hoisted(() => vi.fn());
 const api = vi.hoisted(() => ({
   entries: vi.fn(),
   entry: vi.fn(),
@@ -26,7 +27,11 @@ vi.mock("../contexts/AppContext", () => ({
 vi.mock("../projects/ProjectContext", () => ({
   useProjectContext: () => ({
     current: scope.current,
-    projects: [{ id: 2, name: "生态项目" }],
+    projects: [
+      { id: 1, name: "公开", isActive: true },
+      { id: 2, name: "生态项目", isActive: true },
+    ],
+    choose: chooseProject,
   }),
 }));
 vi.mock("../components/WorkspaceHeader", () => ({
@@ -110,6 +115,16 @@ describe("knowledge network and records", () => {
     expect(api.entry).toHaveBeenCalledWith(2, {
       signal: expect.any(AbortSignal),
     });
+  });
+
+  it("offers to switch to an accessible evidence project before reading the linked entry", async () => {
+    show("/knowledge-base?entryId=1&projectTagId=1");
+    const switchProject = await screen.findByRole("button", {
+      name: "切换到条目项目",
+    });
+    expect(api.entry).not.toHaveBeenCalled();
+    fireEvent.click(switchProject);
+    expect(chooseProject).toHaveBeenCalledWith("1");
   });
   it("filters records by pointer and keyboard and resets the network", async () => {
     const { container } = show();
