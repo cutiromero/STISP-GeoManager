@@ -1488,7 +1488,7 @@ export const enUS = {
       analytics: "Data Analytics",
       results: "Results",
       warning: "Agent",
-      businessFlows: "Business flows",
+      businessFlows: "Scientific Workflows",
       agentManagement: "Agent settings",
       administration: "Administration",
       knowledge: "Poplar Knowledge",

@@ -1206,3 +1206,35 @@ it("opens saved history and unlocks the composer after a previous run expires", 
   });
   expect(screen.getByRole("button", { name: "发送" })).toBeEnabled();
 });
+
+it("shows an empty history search and restores the loaded conversations", async () => {
+  vi.mocked(requestJson).mockImplementation(async (address) => {
+    if (address.endsWith("/v1/capabilities"))
+      return { session_modes: ["agent"] };
+    if (address.endsWith("/api/sessions?mode=agent"))
+      return {
+        data: [{ id: "stisp_history", title: "资料核对", last_run_id: null }],
+        has_more: true,
+      };
+    if (address.endsWith("/api/sessions/stisp_history/messages"))
+      return { data: [] };
+    throw new Error(`Unexpected request ${address}`);
+  });
+  render(
+    <App>
+      <MemoryRouter initialEntries={["/agent/workbench?runtime=hermes"]}>
+        <HermesPage />
+      </MemoryRouter>
+    </App>,
+  );
+  expect(await screen.findByRole("button", { name: "资料核对" })).toBeVisible();
+  const search = screen.getByRole("searchbox", { name: "搜索会话" });
+  fireEvent.change(search, { target: { value: "冰川" } });
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "已加载的会话中没有匹配结果",
+  );
+  expect(screen.getByRole("button", { name: "更多会话" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "清除搜索" }));
+  expect(search).toHaveValue("");
+  expect(screen.getByRole("button", { name: "资料核对" })).toBeVisible();
+});
