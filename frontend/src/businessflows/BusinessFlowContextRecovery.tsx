@@ -62,7 +62,7 @@ export default function BusinessFlowContextRecovery({
                     ? `节点 ${node.nodeId} 审核响应需要重试`
                     : quotaWait
                       ? `节点 ${node.nodeId} ${operatorLimit ? "算子调用" : "模型请求"}额度不足`
-                      : `节点 ${node.nodeId} 输入整理至第${recovery.level}档仍无法发送`
+                      : `节点 ${node.nodeId} 的输入超过当前模型上限`
         }
         description={
           platformWait
@@ -89,7 +89,7 @@ export default function BusinessFlowContextRecovery({
           maxLength={2000}
           showCount
           disabled={busy}
-          placeholder="补充资料含义、指出需核查的内容或给出处理建议；不必重复粘贴文件与完整历史。"
+          placeholder="补充资料含义、需核查的内容或处理建议。"
           onChange={(event) => setFeedback(event.target.value)}
         />
       )}

@@ -46,7 +46,7 @@ _CUSTOM_PERMISSION_ENGLISH = {
     "use_local_model": "Chat with local models",
     "use_data_agent": "Use the data agent",
     "author_algorithms": "Create and edit algorithm registrations",
-    "author_business_flows": "Create and edit business flows",
+    "author_business_flows": "Create and edit scientific workflows",
     "manage_algorithms": "Register and maintain algorithms",
     "publish_algorithm": "Publish algorithm versions",
     "download_algorithm": "Download algorithm source packages",

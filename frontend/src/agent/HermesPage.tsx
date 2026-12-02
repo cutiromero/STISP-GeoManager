@@ -213,10 +213,20 @@ function AgentRoute({ mode }: { mode: Mode }) {
           showIcon
           message={
             error ||
-            ui(
-              "当前账号的可用会话模式",
-              "Available conversation modes for this account",
-            )
+            (alternative === "chat"
+              ? ui(
+                  "当前账号可使用快速对话",
+                  "This account has access to quick chat",
+                )
+              : alternative === "agent"
+                ? ui(
+                    "当前账号可使用智能体工作台",
+                    "This account has access to the agent workspace",
+                  )
+                : ui(
+                    "当前账号暂无智能体访问权限",
+                    "This account has no agent access",
+                  ))
           }
           action={
             alternative && (
@@ -269,6 +279,7 @@ function Workspace({
     chosenEffort ??
     (reasoningEfforts.includes("medium") ? "medium" : reasoningEfforts[0]);
   const [query, setQuery] = useState("");
+  const [loadingSessions, setLoadingSessions] = useState(true);
   const historyCloseButton = useRef<HTMLButtonElement>(null);
   const draftNumber = useRef(0);
   const [error, setError] = useState("");
@@ -293,6 +304,9 @@ function Workspace({
         if (controller.signal.aborted) return;
         setError(errorText(failure));
         setSelection((current) => current ?? { key: "draft" });
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoadingSessions(false);
       });
     return () => controller.abort();
   }, [mode]);
@@ -418,6 +432,23 @@ function Workspace({
       </div>
       {error && <Alert type="error" message={error} showIcon />}
       <div className="agent-history">
+        {!loadingSessions && !error && !visibleSessions.length && (
+          <div className="hermes-history-empty">
+            <p role="status">
+              {matches
+                ? ui(
+                    "已加载的会话中没有匹配结果",
+                    "No matches in loaded conversations",
+                  )
+                : ui("当前项目还没有会话", "No conversations in this project")}
+            </p>
+            {matches && (
+              <Button type="link" size="small" onClick={() => setQuery("")}>
+                {ui("清除搜索", "Clear search")}
+              </Button>
+            )}
+          </div>
+        )}
         {visibleSessions.map((session) => {
           const timestamp =
             typeof session.last_active === "number"
@@ -542,7 +573,7 @@ function Welcome({ mode }: { mode: Mode }) {
       <div className="agent-example-questions">
         {mode === "agent" && (
           <Button onClick={() => navigate("/business-flows?runtime=hermes")}>
-            {ui("从业务流开始任务", "Start a task with a business flow")}
+            {ui("从业务流开始任务", "Start a task from a scientific workflow")}
           </Button>
         )}
       </div>
@@ -1405,7 +1436,7 @@ function Thread({
                     onClick={() => navigate("/business-flows?runtime=hermes")}
                     icon={<NodeIndexOutlined />}
                   >
-                    {ui("业务流", "Business flows")}
+                    {ui("业务流", "Scientific Workflows")}
                   </Button>
                   <Button
                     type="text"

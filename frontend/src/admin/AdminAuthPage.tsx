@@ -722,8 +722,8 @@ export default function AdminAuthPage() {
       if (guestRoleId && values.groupIds?.includes(guestRoleId)) {
         message.error(
           l(
-            "游客角色仅供系统 guest 账号使用，不能分配给其他账号",
-            "The guest role is reserved for the system guest account and cannot be assigned to other accounts",
+            "游客角色专供系统访客账号。",
+            "The guest role is reserved for the system guest account.",
           ),
         );
         return;
@@ -1185,8 +1185,8 @@ export default function AdminAuthPage() {
     if (guestRoleId && selectedGroupIds.includes(guestRoleId)) {
       message.error(
         l(
-          "游客角色仅供系统 guest 账号使用，不能分配给其他账号",
-          "The guest role is reserved for the system guest account and cannot be assigned to other accounts",
+          "游客角色专供系统访客账号。",
+          "The guest role is reserved for the system guest account.",
         ),
       );
       return;
@@ -1525,8 +1525,8 @@ export default function AdminAuthPage() {
             />
             <Typography.Text type="secondary">
               {l(
-                "游客角色仅供系统 guest 账号使用，不能分配给其他账号。",
-                "The guest role is reserved for the system guest account and cannot be assigned to other accounts.",
+                "游客角色专供系统访客账号。",
+                "The guest role is reserved for the system guest account.",
               )}
             </Typography.Text>
           </div>
@@ -1772,8 +1772,8 @@ export default function AdminAuthPage() {
             name="groupIds"
             label={l("角色", "Roles")}
             extra={l(
-              "游客角色仅供系统 guest 账号使用，不能分配给其他账号。",
-              "The guest role is reserved for the system guest account and cannot be assigned to other accounts.",
+              "游客角色专供系统访客账号。",
+              "The guest role is reserved for the system guest account.",
             )}
             rules={[
               {

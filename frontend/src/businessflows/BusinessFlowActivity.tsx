@@ -450,7 +450,7 @@ export default function BusinessFlowActivity({
     <section
       className={`business-flow-activity${needsHuman ? " needs-human" : ""}`}
       data-business-flow-id={flow.id}
-      aria-label={ui("业务流工作状态", "Business flow activity")}
+      aria-label={ui("业务流工作状态", "Scientific workflow activity")}
     >
       <header className="business-flow-activity-header">
         <span className="business-flow-activity-symbol">
@@ -458,7 +458,7 @@ export default function BusinessFlowActivity({
         </span>
         <div>
           <span className="business-flow-activity-eyebrow">
-            {ui("业务流", "BUSINESS FLOW")} ·{" "}
+            {ui("业务流", "SCIENTIFIC WORKFLOW")} ·{" "}
             {ui("版本已固定", "Version fixed")}
           </span>
           <strong>{flow.name}</strong>
@@ -483,7 +483,10 @@ export default function BusinessFlowActivity({
       <div className="business-flow-activity-progress">
         <Progress
           percent={progress.percent}
-          aria-label={ui("业务流阶段进度", "Business flow stage progress")}
+          aria-label={ui(
+            "业务流阶段进度",
+            "Scientific workflow stage progress",
+          )}
           size="small"
           showInfo={false}
           status={
@@ -507,7 +510,7 @@ export default function BusinessFlowActivity({
           action={
             <Button
               size="small"
-              aria-label={ui("刷新业务流状态", "Refresh flow state")}
+              aria-label={ui("刷新业务流状态", "Refresh workflow status")}
               onClick={() =>
                 void perform("refresh", () => businessFlowsApi.run(flow.id))
               }
@@ -578,13 +581,10 @@ export default function BusinessFlowActivity({
         <p className="business-flow-activity-note">
           {accessBlocked
             ? ui(
-                "访问权限已变化，处理内容已隐藏。",
-                "Access has changed; processing content is hidden.",
+                "当前权限无法查看任务过程。",
+                "Your current permissions do not include this task’s activity.",
               )
-            : ui(
-                "任务已停止。此前的处理正文不再在此处展示。",
-                "The task has stopped. Previous processing content is no longer displayed here.",
-              )}
+            : ui("任务已停止。", "Task stopped.")}
         </p>
       )}
       {!unavailable &&
@@ -607,27 +607,29 @@ export default function BusinessFlowActivity({
             )}
           </section>
         )}
-      {!unavailable && definition.schemaVersion === 1 && currentDefinition?.contract && (
-        <section aria-label="节点执行合同">
-          <strong>节点目标：{currentDefinition.contract.goal}</strong>
-          <p>验收条件：{currentDefinition.contract.acceptance?.join("；")}</p>
-          <p>
-            必需输出：
-            {currentDefinition.contract.requiredOutputs
-              .map((output) => `${output.name}（${output.semanticType}）`)
-              .join("、")}
-          </p>
-          <p>允许工具：{currentDefinition.contract.tools?.join("、")}</p>
-          <p>
-            步数 {current?.toolProgress?.steps ?? 0}/
-            {currentDefinition.contract.maxSteps ?? 32}；模型调用{" "}
-            {current?.toolProgress?.modelCalls ?? 0}/
-            {currentDefinition.contract.maxModelCalls ?? 32}；算子调用{" "}
-            {current?.toolProgress?.operatorCalls ?? 0}/
-            {currentDefinition.contract.maxOperatorCalls ?? 6}
-          </p>
-        </section>
-      )}
+      {!unavailable &&
+        definition.schemaVersion === 1 &&
+        currentDefinition?.contract && (
+          <section aria-label="节点执行合同">
+            <strong>节点目标：{currentDefinition.contract.goal}</strong>
+            <p>验收条件：{currentDefinition.contract.acceptance?.join("；")}</p>
+            <p>
+              必需输出：
+              {currentDefinition.contract.requiredOutputs
+                .map((output) => `${output.name}（${output.semanticType}）`)
+                .join("、")}
+            </p>
+            <p>允许工具：{currentDefinition.contract.tools?.join("、")}</p>
+            <p>
+              步数 {current?.toolProgress?.steps ?? 0}/
+              {currentDefinition.contract.maxSteps ?? 32}；模型调用{" "}
+              {current?.toolProgress?.modelCalls ?? 0}/
+              {currentDefinition.contract.maxModelCalls ?? 32}；算子调用{" "}
+              {current?.toolProgress?.operatorCalls ?? 0}/
+              {currentDefinition.contract.maxOperatorCalls ?? 6}
+            </p>
+          </section>
+        )}
       {!unavailable &&
         !isTerminal &&
         flow.status === "waiting_approval" &&
@@ -638,16 +640,23 @@ export default function BusinessFlowActivity({
             busy={Boolean(busy)}
             legacy={isLegacy}
             concise={definition.schemaVersion === 2}
-            imageRole={definition.schemaVersion === 2
-              ? definition.inputRequirements.find((input) =>
-                  !input.multiple && input.dataTypes.length === 1 &&
-                  input.dataTypes[0] === "raster" &&
-                  (currentDefinition?.dataRoles?.includes(input.key) ||
-                    Object.values(currentDefinition?.inputBindings ?? {}).some((source) =>
-                      "role" in source && source.role === input.key,
-                    )),
-                )?.key
-              : undefined}
+            imageRole={
+              definition.schemaVersion === 2
+                ? definition.inputRequirements.find(
+                    (input) =>
+                      !input.multiple &&
+                      input.dataTypes.length === 1 &&
+                      input.dataTypes[0] === "raster" &&
+                      (currentDefinition?.dataRoles?.includes(input.key) ||
+                        Object.values(
+                          currentDefinition?.inputBindings ?? {},
+                        ).some(
+                          (source) =>
+                            "role" in source && source.role === input.key,
+                        )),
+                  )?.key
+                : undefined
+            }
             onDecide={(options) => {
               const value = {
                 nodeId: current.nodeId,
@@ -872,15 +881,15 @@ export default function BusinessFlowActivity({
             onClick={() => setExpanded((value) => !value)}
           >
             {expanded
-              ? ui("收起流程记录", "Hide flow details")
-              : ui("查看流程与记录", "View flow and history")}
+              ? ui("收起流程记录", "Hide workflow details")
+              : ui("查看流程与记录", "View workflow and history")}
           </Button>
           {!isTerminal && flow.status !== "paused" && (
             <Button
               type="text"
               size="small"
               icon={<PauseOutlined />}
-              aria-label={ui("暂停业务流", "Pause flow")}
+              aria-label={ui("暂停业务流", "Pause workflow")}
               disabled={Boolean(busy)}
               loading={busy === "pause"}
               onClick={() =>
@@ -894,14 +903,14 @@ export default function BusinessFlowActivity({
             <Button
               size="small"
               icon={<PlayCircleOutlined />}
-              aria-label={ui("继续业务流", "Resume flow")}
+              aria-label={ui("继续业务流", "Resume workflow")}
               disabled={Boolean(busy)}
               loading={busy === "resume"}
               onClick={() =>
                 void perform("resume", () => businessFlowsApi.resume(flow.id))
               }
             >
-              {ui("继续业务流", "Resume flow")}
+              {ui("继续业务流", "Resume workflow")}
             </Button>
           )}
           {!isTerminal && (
@@ -910,7 +919,7 @@ export default function BusinessFlowActivity({
               size="small"
               danger
               icon={<StopOutlined />}
-              aria-label={ui("停止业务流", "Stop flow")}
+              aria-label={ui("停止业务流", "Stop workflow")}
               disabled={Boolean(busy)}
               loading={busy === "cancel"}
               onClick={() =>

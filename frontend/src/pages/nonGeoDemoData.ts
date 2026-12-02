@@ -297,13 +297,10 @@ export function createNonGeoDemo(locale: AppLocale): DemoBundle {
     coordinateSystem: "",
     fileFormat: "DEMO",
     description: l(
-      "用于稳定展示胡杨群落组成、功能性状、环境因子、字段画像与明细查询的内置演示数据；不替代用户导入的真实观测记录。",
-      "A built-in dataset for demonstrating poplar community composition, functional traits, environmental factors, field profiling, and detail queries. It does not replace user-imported observations.",
+      "胡杨群落组成、功能性状和环境因子的内置演示数据。",
+      "Built-in demonstration data for poplar community composition, functional traits, and environmental factors.",
     ),
-    qualityNote: l(
-      "演示数据，仅用于产品功能展示。",
-      "Demonstration data for product presentation only.",
-    ),
+    qualityNote: l("内置演示数据。", "Built-in demonstration data."),
     sizeBytes: 428_600,
     itemCount: 2_411,
     status: "active",
@@ -522,10 +519,6 @@ export function createNonGeoDemo(locale: AppLocale): DemoBundle {
     },
     tablePreview: table,
     insights: [
-      l(
-        "当前展示平台内置演示数据，不替代真实调查记录。",
-        "This view uses the built-in platform demo and does not replace real survey records.",
-      ),
       l(
         "演示资源包含 2,411 条记录和 31 个字段。",
         "The demo resource contains 2,411 records and 31 fields.",

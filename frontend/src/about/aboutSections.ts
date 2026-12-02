@@ -521,13 +521,6 @@ export type HelpArticle = {
   blocks: HelpArticleBlock[];
 };
 
-export const helpDocumentDownload = {
-  label: "下载 PDF 帮助文档",
-  href: `${import.meta.env.BASE_URL}docs/platform-help-center.pdf`,
-  filename: "时空智能服务平台使用手册.pdf",
-  meta: "2026-09-18 / 项目标签、数据上传、制图与公共内容",
-};
-
 export const helpQuickLinks = [
   { label: "快速入门", articleId: "quick-start" },
   { label: "空间查询", articleId: "spatial-query" },
@@ -606,8 +599,7 @@ export const helpFaq = [
   },
   {
     question: "同名数据继续导入会覆盖旧数据吗？",
-    answer:
-      "不会。系统会创建新的数据记录。为便于后续管理，建议在名称中加入区域、日期、批次或版本号。",
+    answer: "同名导入会新建数据记录。可在名称中加入区域、日期、批次或版本号。",
   },
   {
     question: "管理员如何为用户分配数据查看权限？",
@@ -615,9 +607,8 @@ export const helpFaq = [
       "由超级管理员在后台项目管理中为用户分配对应项目标签；操作权限另由账号和角色管理控制。公开项目无需分配。",
   },
   {
-    question: "帮助文档 PDF 可以离线使用吗？",
-    answer:
-      "可以。页面提供 PDF 下载按钮，适用于培训、验收附件和离线阅读。平台功能继续迭代后，应同步更新 PDF 文件。",
+    question: "如何保存帮助文档供离线阅读？",
+    answer: "点击「下载当前帮助文档」，保存当前账号可查看的 Markdown 指南。",
   },
 ];
 

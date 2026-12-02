@@ -400,15 +400,17 @@ export default function BusinessFlowsPage() {
       ...(result.version ? { version: String(result.version.id) } : {}),
     });
     setListAttempt((value) => value + 1);
-    message.success(ui("业务流版本已发布", "Business flow version published"));
+    message.success(
+      ui("业务流版本已发布", "Scientific workflow version published"),
+    );
   };
   const catalog = (
     <aside
       className="business-flow-catalog"
-      aria-label={ui("业务流目录", "Business flow catalog")}
+      aria-label={ui("业务流目录", "Scientific workflow catalog")}
     >
       <div className="business-flow-catalog-heading">
-        <h1>{ui("业务流", "Business flows")}</h1>
+        <h1>{ui("业务流", "Scientific Workflows")}</h1>
         <p>
           {ui(
             "选择业务流，配置资料并查看执行结果。",
@@ -419,8 +421,8 @@ export default function BusinessFlowsPage() {
       <Input
         prefix={<SearchOutlined />}
         className="business-flow-catalog-search"
-        placeholder={ui("查找科研流程", "Find a research flow")}
-        aria-label={ui("搜索业务流", "Search business flows")}
+        placeholder={ui("查找科研流程", "Find a scientific workflow")}
+        aria-label={ui("搜索业务流", "Search scientific workflows")}
         allowClear
         value={query}
         maxLength={120}
@@ -428,7 +430,7 @@ export default function BusinessFlowsPage() {
       />
       {canManage && (
         <Button icon={<PlusOutlined />} onClick={() => setEditor("create")}>
-          {ui("新建业务流", "New flow")}
+          {ui("新建业务流", "New workflow")}
         </Button>
       )}
       <div className="business-flow-catalog-list">
@@ -475,7 +477,7 @@ export default function BusinessFlowsPage() {
                 {item.description ||
                   ui(
                     "已登记的科研任务流程。",
-                    "A registered research workflow.",
+                    "A registered scientific workflow.",
                   )}
               </p>
               <span className="business-flow-card-foot">
@@ -510,10 +512,10 @@ export default function BusinessFlowsPage() {
             image={Empty.PRESENTED_IMAGE_SIMPLE}
             description={
               query
-                ? ui("没有匹配的业务流", "No matching flows")
+                ? ui("没有匹配的业务流", "No matching workflows")
                 : ui(
                     "当前项目尚未登记业务流",
-                    "No flows registered in this project",
+                    "No workflows registered in this project",
                   )
             }
           />
@@ -521,7 +523,7 @@ export default function BusinessFlowsPage() {
         {loading && visible.length > 0 && (
           <Spin
             size="small"
-            aria-label={ui("正在查找业务流", "Finding flows")}
+            aria-label={ui("正在查找业务流", "Finding workflows")}
           />
         )}
         {moreError && <Alert type="error" showIcon title={moreError} />}
@@ -529,7 +531,7 @@ export default function BusinessFlowsPage() {
           <Button block loading={loadingMore} onClick={() => void loadMore()}>
             {ui(
               moreError ? "重试加载更多" : "加载更多业务流",
-              moreError ? "Retry loading more" : "Load more flows",
+              moreError ? "Retry loading more" : "Load more workflows",
             )}
           </Button>
         )}
@@ -554,7 +556,7 @@ export default function BusinessFlowsPage() {
               <Alert
                 showIcon
                 type="error"
-                title={ui("业务流暂时无法打开", "Flow could not be opened")}
+                title={ui("业务流暂时无法打开", "Unable to open workflow")}
                 description={detailError}
                 action={
                   <Space wrap>
@@ -577,7 +579,7 @@ export default function BusinessFlowsPage() {
                   type="warning"
                   title={ui(
                     "暂时无法更新，已保留当前流程",
-                    "Update unavailable; current flow retained",
+                    "Workflow update unavailable",
                   )}
                   description={detailError}
                   action={
@@ -596,10 +598,10 @@ export default function BusinessFlowsPage() {
                       className="business-flow-mobile-trigger"
                       type="text"
                       icon={<MenuOutlined />}
-                      aria-label={ui("流程目录", "Flow catalog")}
+                      aria-label={ui("流程目录", "Workflow catalog")}
                       onClick={() => setCatalogOpen(true)}
                     >
-                      {ui("流程目录", "Flow catalog")}
+                      {ui("流程目录", "Workflow catalog")}
                     </Button>
                     <span className="business-flow-eyebrow">
                       <ApartmentOutlined />
@@ -610,13 +612,13 @@ export default function BusinessFlowsPage() {
                     <Button
                       type="text"
                       icon={<ReloadOutlined />}
-                      aria-label={ui("刷新业务流", "Refresh flow")}
+                      aria-label={ui("刷新业务流", "Refresh workflow")}
                       loading={detailLoading}
                       onClick={() => setDetailAttempt((value) => value + 1)}
                     />
                     <Tag variant="filled">{ui("已发布", "Published")}</Tag>
                     <Select
-                      aria-label={ui("选择流程版本", "Select flow version")}
+                      aria-label={ui("选择流程版本", "Select workflow version")}
                       value={version.id}
                       options={detail.versions.map((item) => ({
                         value: item.id,
@@ -646,7 +648,7 @@ export default function BusinessFlowsPage() {
                     )}
                     {canManage && spec.adapter === "research_flow" && (
                       <Button onClick={() => setEditor("copy")}>
-                        {ui("复制为新业务流", "Duplicate as new flow")}
+                        {ui("复制为新业务流", "Duplicate as a new workflow")}
                       </Button>
                     )}
                   </Space>
@@ -672,7 +674,10 @@ export default function BusinessFlowsPage() {
                     </span>
                   ) : (
                     <span>
-                      {ui("没有固定必需资料", "No fixed required inputs")}
+                      {ui(
+                        "资料按任务目标选择",
+                        "Choose data based on the task goal",
+                      )}
                     </span>
                   )}
                 </p>
@@ -687,24 +692,24 @@ export default function BusinessFlowsPage() {
                     {spec.nodes.length}
                     {ui(" 个执行节点", " execution nodes")}
                   </span>
-                  <span>
-                    <AuditOutlined />
-                    {aiCount
-                      ? ui(
-                          `${aiCount} 处独立审核`,
-                          `${aiCount} independent reviews`,
-                        )
-                      : ui("无需结果审核", "No review required")}
-                  </span>
-                  <span className={humanCount ? "is-human" : ""}>
-                    <UserOutlined />
-                    {humanCount
-                      ? ui(
-                          `${humanCount} 处人工决定`,
-                          `${humanCount} human decisions`,
-                        )
-                      : ui("无需人工确认", "No human approval required")}
-                  </span>
+                  {aiCount > 0 && (
+                    <span>
+                      <AuditOutlined />
+                      {ui(
+                        `${aiCount} 处独立审核`,
+                        `${aiCount} independent reviews`,
+                      )}
+                    </span>
+                  )}
+                  {humanCount > 0 && (
+                    <span className="is-human">
+                      <UserOutlined />
+                      {ui(
+                        `${humanCount} 处人工决定`,
+                        `${humanCount} human decisions`,
+                      )}
+                    </span>
+                  )}
                 </div>
               </header>
               <div className="business-flow-main-body">
@@ -714,7 +719,7 @@ export default function BusinessFlowsPage() {
                     showIcon
                     title={ui(
                       "此业务流已停用，已有记录仍可查看。",
-                      "This flow is inactive. Existing records remain available.",
+                      "This workflow is inactive. Past runs are available.",
                     )}
                     style={{ marginBottom: 20 }}
                   />
@@ -796,8 +801,8 @@ export default function BusinessFlowsPage() {
                   ) : (
                     <p className="business-flow-empty">
                       {ui(
-                        "不需要预先绑定固定资料，可按任务目标读取已授权的项目信息。",
-                        "No fixed input binding is required. Authorized project information can be used for the task.",
+                        "可选用当前项目中有权访问的资料。",
+                        "Use data you have access to in the current project.",
                       )}
                     </p>
                   )}
@@ -842,7 +847,7 @@ export default function BusinessFlowsPage() {
                         !canStart
                           ? ui(
                               "登录并获得智能体权限后可发起业务流",
-                              "Sign in with agent access to start a flow",
+                              "Sign in with agent access to start a workflow",
                             )
                           : undefined
                       }
@@ -866,19 +871,19 @@ export default function BusinessFlowsPage() {
                 <Button
                   className="business-flow-mobile-trigger"
                   icon={<MenuOutlined />}
-                  aria-label={ui("流程目录", "Flow catalog")}
+                  aria-label={ui("流程目录", "Workflow catalog")}
                   onClick={() => setCatalogOpen(true)}
                 >
-                  {ui("打开流程目录", "Open flow catalog")}
+                  {ui("打开流程目录", "Open workflow catalog")}
                 </Button>
                 <Empty
                   image={Empty.PRESENTED_IMAGE_SIMPLE}
                   description={
                     loading
-                      ? ui("正在读取业务流…", "Loading flows…")
+                      ? ui("正在读取业务流…", "Loading workflows…")
                       : ui(
                           "选择业务流，查看它的科研路径",
-                          "Choose a flow to explore its research path",
+                          "Choose a workflow to view its steps and inputs",
                         )
                   }
                 />
@@ -888,7 +893,7 @@ export default function BusinessFlowsPage() {
         </main>
       </div>
       <Drawer
-        title={ui("业务流目录", "Business flow catalog")}
+        title={ui("业务流目录", "Scientific workflow catalog")}
         placement="left"
         open={catalogOpen}
         onClose={() => setCatalogOpen(false)}
@@ -1026,8 +1031,8 @@ function FlowInspector({
             <FileDoneOutlined />
             <span>
               {ui(
-                "完成本节点要求后自动进入下一步，无需额外确认。",
-                "The flow continues automatically when this node's requirements are met.",
+                "完成本节点后自动进入下一步。",
+                "The next step starts automatically when this step is complete.",
               )}
             </span>
           </div>

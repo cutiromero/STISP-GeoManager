@@ -533,7 +533,7 @@ export default function BusinessFlowEditor({
               "编辑业务流 · 发布新版本",
               "Edit workflow · publish a new version",
             )
-          : ui("新建业务流", "New business flow")
+          : ui("新建业务流", "New scientific workflow")
       }
       onCancel={() => {
         if (!busy) onClose();
@@ -562,7 +562,7 @@ export default function BusinessFlowEditor({
         <div className="business-flow-editor-meta">
           <Form.Item
             name="name"
-            label={ui("流程名称", "Flow name")}
+            label={ui("流程名称", "Workflow name")}
             rules={[
               { required: true, message: "请填写流程名称" },
               { max: 120 },
@@ -573,7 +573,7 @@ export default function BusinessFlowEditor({
           </Form.Item>
           <Form.Item
             name="code"
-            label={ui("流程编码", "Flow code")}
+            label={ui("流程编码", "Workflow code")}
             rules={[
               { required: true, message: "请填写流程编码" },
               {
@@ -682,7 +682,7 @@ export default function BusinessFlowEditor({
         hidden={panel !== "nodes"}
       >
         <div className="business-flow-section-heading">
-          <h3>{ui("流程节点", "Flow nodes")}</h3>
+          <h3>{ui("流程节点", "Workflow nodes")}</h3>
           {!managedSkeleton && (
             <Button
               size="small"
@@ -1392,13 +1392,13 @@ export default function BusinessFlowEditor({
         </label>
         <details className="business-flow-editor-advanced">
           <summary>
-            {ui("查看完整流程定义", "View full flow definition")}
+            {ui("查看完整流程定义", "View full workflow definition")}
           </summary>
           <Input.TextArea
             readOnly
             value={JSON.stringify(spec, null, 2)}
             rows={9}
-            aria-label={ui("完整流程定义", "Full flow definition")}
+            aria-label={ui("完整流程定义", "Full workflow definition")}
           />
         </details>
       </div>

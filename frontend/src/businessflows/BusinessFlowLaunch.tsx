@@ -95,10 +95,13 @@ export default function BusinessFlowLaunch({
   const [version, setVersion] = useState<BusinessFlowVersion>();
   const [flowCode, setFlowCode] = useState("");
   const manans = flowCode === "manans-glacier-interpretation";
-  const glacierPilot = version?.definition.schemaVersion === 2 &&
+  const glacierPilot =
+    version?.definition.schemaVersion === 2 &&
     (flowCode === "glacier-monitoring-dynamic" || manans);
   const imageRole = glacierPilot
-    ? version?.definition.inputRequirements.find((input) => input.key === "image")
+    ? version?.definition.inputRequirements.find(
+        (input) => input.key === "image",
+      )
     : undefined;
   const [wildfireSelection, setWildfireSelection] =
     useState<WildfireLaunchSelection>();
@@ -491,7 +494,13 @@ export default function BusinessFlowLaunch({
     setResourceSearch(wantedQuery.current);
     void loadCandidates(wantedQuery.current, true);
   };
-  const taskGoal = goal.trim() || (manans ? "提取这景玛纳斯影像的冰川，统计面积和有效区占比。" : glacierPilot ? "提取本期冰川，统计面积和变化。" : "");
+  const taskGoal =
+    goal.trim() ||
+    (manans
+      ? "提取这景玛纳斯影像的冰川，统计面积和有效区占比。"
+      : glacierPilot
+        ? "提取本期冰川，统计面积和变化。"
+        : "");
   const start = async () => {
     if (inFlight.current || !version) return;
     if (!taskGoal) {
@@ -604,11 +613,12 @@ export default function BusinessFlowLaunch({
     !missing.length &&
     taskGoal,
   );
-  const SettingsTag = presentation === "task" || glacierPilot ? "details" : "div";
+  const SettingsTag =
+    presentation === "task" || glacierPilot ? "details" : "div";
   return (
     <section
       className={`business-flow-launch-panel${presentation === "task" && fixedInputs ? " monitor-concise-launch" : ""}`}
-      aria-label={ui("业务流启动准备", "Business flow launch preparation")}
+      aria-label={ui("业务流启动准备", "Scientific workflow setup")}
     >
       <header>
         <span className="business-flow-launch-icon">
@@ -624,7 +634,7 @@ export default function BusinessFlowLaunch({
         <Button
           type="text"
           icon={<CloseOutlined />}
-          aria-label={ui("取消业务流准备", "Cancel flow preparation")}
+          aria-label={ui("取消业务流准备", "Cancel workflow setup")}
           disabled={busy}
           onClick={() => callbacks.current.onCancel()}
         />
@@ -641,7 +651,7 @@ export default function BusinessFlowLaunch({
           action={
             <Button
               size="small"
-              aria-label={ui("重试读取业务流版本", "Retry flow version")}
+              aria-label={ui("重试读取业务流版本", "Reload workflow version")}
               onClick={() => setAttempt((value) => value + 1)}
             >
               {ui("重试", "Retry")}
@@ -659,13 +669,22 @@ export default function BusinessFlowLaunch({
                   htmlFor="business-flow-launch-goal"
                 >
                   {glacierPilot
-                    ? ui("想补充什么？（可选）", "Additional instructions (optional)")
+                    ? ui(
+                        "想补充什么？（可选）",
+                        "Additional instructions (optional)",
+                      )
                     : ui("本次任务目标", "Task goal")}
                   <Input.TextArea
                     id="business-flow-launch-goal"
                     value={goal}
                     disabled={busy}
-                    placeholder={manans ? "例如：重点说明有效覆盖范围。" : glacierPilot ? "例如：重点看表碛冰川面积。" : undefined}
+                    placeholder={
+                      manans
+                        ? "例如：重点说明有效覆盖范围。"
+                        : glacierPilot
+                          ? "例如：重点看表碛冰川面积。"
+                          : undefined
+                    }
                     onChange={(event) => setGoal(event.target.value)}
                     maxLength={12000}
                     autoSize={{ minRows: 2, maxRows: 5 }}
@@ -675,8 +694,14 @@ export default function BusinessFlowLaunch({
                   <Alert
                     type="warning"
                     showIcon
-                    title={`${unassigned} 份资料尚未指定用途，不会参与本次计算。`}
-                    description="可先识别或手动核对用途；未提供的可选资料不必补齐。"
+                    title={ui(
+                      `还有 ${unassigned} 份资料待指定用途`,
+                      `${unassigned} items need a purpose`,
+                    )}
+                    description={ui(
+                      "给要参与计算的资料指定用途。可选资料可留空。",
+                      "Assign a purpose to each item you want to use. Optional inputs can stay empty.",
+                    )}
                   />
                 )}
                 {isLegacy ? (
@@ -728,7 +753,9 @@ export default function BusinessFlowLaunch({
                     image={inputs[imageRole.key]}
                     disabled={busy}
                     canImport={canImport}
-                    onChange={(id) => setInputs(id === undefined ? {} : { [imageRole.key]: id })}
+                    onChange={(id) =>
+                      setInputs(id === undefined ? {} : { [imageRole.key]: id })
+                    }
                   />
                 ) : version.definition.inputRequirements.length ? (
                   <div className="business-flow-launch-inputs">
@@ -874,10 +901,7 @@ export default function BusinessFlowLaunch({
                   </div>
                 ) : (
                   <p className="business-flow-launch-note">
-                    {ui(
-                      "本流程无需预先绑定固定资料。",
-                      "This flow does not require fixed input bindings.",
-                    )}
+                    {ui("可按本次任务选择资料。", "Choose data for this task.")}
                   </p>
                 )}
                 {resourceError && (
@@ -924,13 +948,12 @@ export default function BusinessFlowLaunch({
                     <span>
                       <RobotOutlined />
                       {ui("任务执行", "Executor")}
-                        <strong>
-                          {modelOptions.find(
-                            (option) => option.value === model,
-                          )?.label ||
-                            model ||
-                            ui("尚未选择模型", "No model selected")}
-                        </strong>
+                      <strong>
+                        {modelOptions.find((option) => option.value === model)
+                          ?.label ||
+                          model ||
+                          ui("尚未选择模型", "No model selected")}
+                      </strong>
                     </span>
                     {needsReview && (
                       <label>
@@ -987,8 +1010,8 @@ export default function BusinessFlowLaunch({
                       />
                       <p className="business-flow-launch-note">
                         {ui(
-                          "额度受所用模型窗口限制，每次请求分别计量；思考强度沿用上方所选档位。",
-                          "Model windows bound this budget, counted per request. Thinking effort follows the selection above.",
+                          "额度按每次模型请求计算，上限取决于当前模型。",
+                          "The selected model sets the budget limit for each request.",
                         )}
                       </p>
                     </div>
@@ -999,8 +1022,8 @@ export default function BusinessFlowLaunch({
                     type="info"
                     showIcon
                     title={ui(
-                      "执行服务正在连接，已有资料选择会保留。",
-                      "Connecting to the executor. Your input choices are retained.",
+                      "正在连接执行服务。",
+                      "Connecting to the execution service.",
                     )}
                   />
                 )}
@@ -1085,12 +1108,12 @@ export default function BusinessFlowLaunch({
               type="primary"
               className="business-flow-primary-action"
               icon={<PlayCircleOutlined />}
-              aria-label={ui("开始业务流", "Start business flow")}
+              aria-label={ui("开始业务流", "Start scientific workflow")}
               disabled={!canStart}
               loading={busy}
               onClick={() => void start()}
             >
-              {ui("开始业务流", "Start business flow")}
+              {ui("开始业务流", "Start scientific workflow")}
             </Button>
           </footer>
         </>

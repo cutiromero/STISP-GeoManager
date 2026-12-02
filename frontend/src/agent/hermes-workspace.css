@@ -381,3 +381,16 @@
     flex-basis: 100%;
   }
 }
+.hermes-history-empty {
+  margin: 12px 4px;
+  color: #526974;
+  font-size: 12px;
+}
+
+.hermes-history-empty p {
+  margin: 0 0 4px;
+}
+
+.hermes-history-empty .ant-btn {
+  padding-inline: 0;
+}

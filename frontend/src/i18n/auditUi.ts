@@ -1,8 +1,8 @@
 import { useTranslation } from "react-i18next";
 export const auditUiZh = {
   项目功能全局开关: "项目功能全局开关",
-  "全局开启覆盖单项目开关；关闭后恢复各项目设置。内容配置仍独立，不会复制其他项目的数据。":
-    "全局开启覆盖单项目开关；关闭后恢复各项目设置。内容配置仍独立，不会复制其他项目的数据。",
+  "全局开启后，各项目均启用该功能。关闭后按各项目自己的开关生效。内容和访问权限按项目管理。":
+    "全局开启后，各项目均启用该功能。关闭后按各项目自己的开关生效。内容和访问权限按项目管理。",
   对所有项目开启: "对所有项目开启",
   项目功能: "项目功能",
   会议现场: "会议现场",
@@ -115,8 +115,8 @@ export const auditUiZh = {
 };
 export const auditUiEn = {
   项目功能全局开关: "Global project features",
-  "全局开启覆盖单项目开关；关闭后恢复各项目设置。内容配置仍独立，不会复制其他项目的数据。":
-    "Global enablement overrides individual switches. Turning it off restores each project's settings. Content stays project-specific and is never copied from another project.",
+  "全局开启后，各项目均启用该功能。关闭后按各项目自己的开关生效。内容和访问权限按项目管理。":
+    "The global switch enables the feature in all projects. Turn it off to use each project's own switch. Content and access permissions are managed per project.",
   对所有项目开启: "Enable for all projects",
   项目功能: "Project features",
   会议现场: "Conference highlights",

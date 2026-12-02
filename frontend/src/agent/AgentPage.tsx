@@ -1555,7 +1555,7 @@ function AgentWorkspace({ runtimeSwitch }: { runtimeSwitch?: ReactNode }) {
             <p>
               {ui(
                 "直接提问，智能体将按需查找当前项目的授权资料与可用算法；完整任务可从业务流开始。",
-                "Ask a question to discover authorized project data and algorithms, or start a task from business flows.",
+                "Ask a question to discover authorized project data and algorithms, or start a task from a scientific workflow.",
               )}
             </p>
             <div
@@ -1569,7 +1569,7 @@ function AgentWorkspace({ runtimeSwitch }: { runtimeSwitch?: ReactNode }) {
               ))}
               {bootstrap?.canAgent && (
                 <Button type="primary" onClick={openBusinessFlows}>
-                  {ui("从业务流开始任务", "Start a task with a business flow")}
+                  {ui("从业务流开始任务", "Start a task from a scientific workflow")}
                 </Button>
               )}
             </div>
@@ -1930,7 +1930,7 @@ function AgentWorkspace({ runtimeSwitch }: { runtimeSwitch?: ReactNode }) {
                 <Button
                   type="text"
                   icon={<NodeIndexOutlined />}
-                  aria-label={ui("业务流", "Business flows")}
+                  aria-label={ui("业务流", "Scientific Workflows")}
                   onClick={() => navigate("/business-flows")}
                 >
                   业务流

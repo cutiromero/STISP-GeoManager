@@ -2350,9 +2350,7 @@ describe("admin routes", () => {
     fireEvent.click(await screen.findByRole("button", { name: /新建用户/ }));
     const dialog = await screen.findByRole("dialog", { name: /新建用户/ });
     expect(
-      within(dialog).getByText(
-        "游客角色仅供系统 guest 账号使用，不能分配给其他账号。",
-      ),
+      within(dialog).getByText("游客角色专供系统访客账号。"),
     ).toBeInTheDocument();
 
     fireEvent.mouseDown(within(dialog).getByRole("combobox", { name: "角色" }));

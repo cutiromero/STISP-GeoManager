@@ -34,7 +34,7 @@ const navigation = [
   {
     index: "03",
     title: "胡杨知识图谱",
-    summary: "保留原有论文、机制与联合交互图谱",
+    summary: "代表性论文、机制图解与交互图谱",
     href: "#knowledge-graph",
   },
 ];
@@ -189,7 +189,7 @@ export default function KnowledgePage() {
                   水量调度 + 工程灌溉 + 长期监测 + 网格管护
                 </Typography.Title>
                 <Typography.Paragraph>
-                  胡杨林恢复不是一次性“浇水”，而是以河流过程为基础，结合生态闸、引洪渠、地下水监测、固定样地与林长制巡护的长期系统工程。
+                  胡杨林恢复依托河流过程，通过生态闸和引洪渠调度水量，并用地下水监测、固定样地和林长制巡护跟踪恢复成效。
                 </Typography.Paragraph>
               </div>
               <figure>
@@ -238,7 +238,7 @@ export default function KnowledgePage() {
               index="03"
               eyebrow="KNOWLEDGE GRAPH"
               title="胡杨知识图谱"
-              description="保留并强化原有论文脉络、四大知识域、联合交互图谱和机制图解。"
+              description="查阅代表性论文、四类知识和机制图解，沿交互图谱探索相关主题。"
             />
             <KnowledgeSection embedded section={section} />
           </section>

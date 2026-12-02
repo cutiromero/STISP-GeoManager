@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { App as AntApp, ConfigProvider } from "antd";
 import zhCN from "antd/locale/zh_CN";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -111,6 +111,16 @@ describe("LoginPage", () => {
     ).toBeVisible();
     expect(screen.getByText("Unified authentication")).toBeVisible();
     expect(window.localStorage.getItem(localeStorageKey)).toBe("en-US");
+    fireEvent.click(screen.getByRole("button", { name: "Forgot password" }));
+    const reset = await screen.findByRole("dialog", {
+      name: "Contact the platform administrator to reset your password",
+    });
+    await waitFor(() => expect(reset).toBeVisible());
+    expect(
+      screen.getByText(
+        "Sign in with the temporary password provided by the administrator.",
+      ),
+    ).toBeVisible();
   });
 
   it("clears credentials and validation state when switching modes", async () => {

@@ -1,11 +1,11 @@
 {
-  "updatedAt": "2026-09-18",
+  "updatedAt": "2026-12-02",
   "articles": [
     {
       "id": "platform-guide",
       "category": "入门指南",
       "title": "平台导览",
-      "summary": "进入系统首先打开地理工作台。数据资源是第二个模块，提供地理数据与非地理数据两类入口。",
+      "summary": "在地理工作台查看和分析地图，在数据资源中查找地理与非地理资料。",
       "audiences": [
         "所有用户"
       ],
@@ -17,8 +17,8 @@
           "type": "bullets",
           "title": "操作说明",
           "items": [
-            "进入系统首先打开地理工作台。数据资源是第二个模块，提供地理数据与非地理数据两类入口。",
-            "顶部项目选择器用于切换工作项目。时空科普和团队动态是公共板块，不随项目切换隐藏。",
+            "登录后进入地理工作台。在数据资源中查看地理与非地理资料，在业务流中查找科研流程并发起任务。",
+            "在顶部切换工作项目。时空科普和团队动态面向所有访客。",
             "全局搜索可检索有权访问的资源、工程和成果。操作按钮由功能权限控制，项目标签决定可访问哪些业务对象。"
           ]
         }
@@ -51,7 +51,7 @@
       "id": "account-roles",
       "category": "入门指南",
       "title": "账号、项目与权限",
-      "summary": "一人可拥有多个项目标签，但每次仅在选定的一个项目内工作。没有“全部可访问”的工作模式。",
+      "summary": "在顶部选择一个已获授权的项目。资料和操作按当前项目显示。",
       "audiences": [
         "所有用户"
       ],
@@ -63,7 +63,7 @@
           "type": "bullets",
           "title": "操作说明",
           "items": [
-            "一人可拥有多个项目标签，但每次仅在选定的一个项目内工作。没有“全部可访问”的工作模式。",
+            "在顶部选择一个已获授权的项目。资料和操作按当前项目显示。",
             "在个人设置查看当前可用功能。普通用户可在“申请成为科研用户”中查看新增功能、提交申请和查看审核状态。",
             "项目成员可查看所属项目的已发布对象；编辑、删除、下载等还需相应功能权限。保存于公开项目意味着允许所有人阅读，上传前应确认项目选择。"
           ]
@@ -87,7 +87,7 @@
           "title": "操作说明",
           "items": [
             "从数据列表加载矢量或栅格图层。可调整顺序、显隐和符号化，定位到图层范围，查看属性。",
-            "默认使用 Mapbox 底图；底图菜单可切换已配置的服务。工程会保存底图选择，重新打开时恢复。网络或服务配置异常会提示，制图不会用简化背景冒充正式底图。"
+            "在底图菜单切换已配置的服务，重新打开工程时会恢复保存的底图。导出时如无法读取底图，请检查网络或更换底图服务。"
           ]
         }
       ]
@@ -110,7 +110,7 @@
           "items": [
             "查询对象下拉列表仅列出已加载到图层树、有有效来源的可查询矢量数据；同一来源合并显示。",
             "先加载所需数据，再选择查询对象并绘制或指定空间范围。隐藏但未移除的图层仍可作为查询对象；栅格不在矢量查询列表。",
-            "移除某来源的最后一个图层后，该来源不能继续查询，相关选择和结果会清空。查询按来源重新执行，当前加载图层的原属性筛选不自动带入。"
+            "空间查询按矢量数据源执行，当前图层的属性筛选不参与查询。调整范围后重新查询，再检查或导出结果。移除同一来源的最后一个图层会清空该来源的选择和结果。"
           ]
         }
       ]
@@ -132,7 +132,7 @@
           "title": "操作说明",
           "items": [
             "属性查询用于按字段条件筛选数据。检查字段类型、运算符和空值，再将结果加载为图层。",
-            "图层可显示或隐藏；移除图层不会删除资源文件。查询结果和当前显示范围并非同一概念，导出前请确认所选数据及范围。"
+            "图层可显示或隐藏。移除图层后仍可从目录重新加载。导出前请确认选中的数据和地图范围。"
           ]
         }
       ]
@@ -155,7 +155,7 @@
           "items": [
             "进入数据资源的上传入口，选择已获授权的隶属项目；上传前确认文件及项目范围。",
             "按是否具有地理坐标信息选择地理或非地理数据，上传并预览文件，完成字段、坐标参考系、名称和来源等校验后提交。",
-            "提交后在相同项目的存量数据中核对记录、预览和项目标签。切换项目不会改变已经上传数据的归属。"
+            "资料归属于上传时所选项目。提交后回到该项目核对记录、预览和项目标签。"
           ]
         }
       ]
@@ -177,7 +177,7 @@
           "title": "操作说明",
           "items": [
             "地理数据应具有明确坐标参考系和有效几何或坐标字段；经纬度、投影坐标及单位要区分。非地理数据应明确字段名称、含义、单位和缺失值。",
-            "为文件和记录提供可辨识名称、来源、采集日期或版本。先检查导入预览及警告，再提交；不要把导入成功等同于专业质量审查完成。"
+            "为文件和记录提供可辨识名称、来源、采集日期或版本。提交前核对导入预览和警告。分析前根据数据用途检查科研质量。"
           ]
         }
       ]
@@ -199,7 +199,7 @@
           "title": "操作说明",
           "items": [
             "存量列表只展示当前项目有权访问的数据，可按名称、类型等筛选。地理数据与非地理数据分类依据坐标及几何信息。",
-            "资源的项目标签与访问权联动。看不到私有项目资源时，请先确认顶部项目及管理员分配的标签，而不是在资源上选择额外可见角色。"
+            "找不到私有资料时，请核对顶部项目和自己的项目访问权限。"
           ]
         }
       ]
@@ -208,7 +208,7 @@
       "id": "project-topic",
       "category": "数据管理",
       "title": "工程、制图与成果",
-      "summary": "工程保存图层引用、查询条件、符号化、底图及地图视图。工程列表分页展示摘要，打开时才读取完整快照。",
+      "summary": "保存工程以复用图层、查询条件、符号化、底图和地图视图。在专题中编辑版面并发布出图版本。",
       "audiences": [
         "所有用户"
       ],
@@ -222,9 +222,9 @@
           "items": [
             "地理工作台的「工程」页签上方是当前工程的图层树，可调整图层或保存工程。下方列出已保存的工程，点击「加载」可将其图层和地图视图恢复到当前工程。",
             "点击图层行左侧的箭头可展开详情和图例，勾选框控制显示。右键图层行或点击行末的更多按钮，可打开属性、定位、属性表等操作。",
-            "覆盖或编辑工程需基于最近读取的版本。如果另一窗口已保存，系统拒绝覆盖并提示冲突。保留当前编辑内容，重新读取工程、核对差异后再保存。",
-            "从工程创建制图草稿，拖动地图框、标题、图例、指北针、比例尺、区位框等要素。主图、格网和比例尺使用同一实际输出范围；比例尺表示地图中心附近的局部尺度。",
-            "沿用现有纸张、DPI 和输出格式。预览确认后生成版本并发布；发布成果对所属项目成员可读，公开项目所有人可读，下载和还原另需功能权限。"
+            "覆盖或编辑工程时使用最近读取的版本。遇到版本冲突时，保留当前编辑，重新读取工程并核对差异后再保存。",
+            "从工程创建专题草稿，拖动地图框、标题、图例、指北针、比例尺、区位框等要素。主图、格网和比例尺使用同一输出范围，比例尺表示地图中心附近的局部尺度。",
+            "设置纸张、DPI 和输出格式，预览后生成并发布版本。所属项目成员可以查看已发布成果，公开项目成果对所有人开放。下载和还原需要相应权限。"
           ]
         }
       ]
@@ -247,7 +247,7 @@
           "items": [
             "后台根据功能权限提供用户、项目、资源、成果、日志和备份管理。超级管理员具有最高权限，可查看所有项目，但业务操作仍选择一个具体项目。",
             "新闻和科普已发布内容所有人可读，与项目无关。内容管理员编辑时上传的新附件先暂存，仅上传者预览；点击保存后与正文、封面、说明一起生效。",
-            "取消编辑会撤销新上传的暂存附件。异常离开页面留下的附件在 24 小时后过期，停止访问；后续上传或管理员执行清理时删除过期文件。现有文章内容和学习链接保持不变。"
+            "取消编辑会移除本轮暂存附件。中断编辑后，暂存附件在 24 小时后过期，由后续上传或管理员清理。"
           ]
         }
       ]
@@ -303,8 +303,8 @@
       "id": "platform-guide",
       "title": "Platform tour",
       "items": [
-        "The geo workspace is the first module. Data Resources is second and organizes geographic and non-geographic data.",
-        "Select one project at a time. Published knowledge and team news remain visible regardless of that selection. Project management is under Administration.",
+        "Sign in to open the Geo Workspace. Browse geographic and non-geographic data in Data Resources. Explore research processes and start tasks in Scientific Workflows.",
+        "Switch projects from the top bar. Published science articles and team news are available to every visitor.",
         "Search authorized resources, map projects and outputs. Feature permissions control actions; project labels control access to business objects."
       ]
     },
@@ -321,7 +321,7 @@
       "id": "account-roles",
       "title": "Accounts, projects and permissions",
       "items": [
-        "Use one project at a time. Public is available to everyone; other projects show the data you have been granted access to.",
+        "Select one authorized project from the top bar. The platform shows the data and actions available in that project.",
         "Your profile lists your current tool and agent permissions. Standard users can review additional research features, submit an application, and check its review status.",
         "Data access and operation permissions are separate. Check the owning project before uploading."
       ]
@@ -331,7 +331,7 @@
       "title": "Geo workspace",
       "items": [
         "Load vector or raster layers, change their order, visibility and symbology, zoom to their extent, and inspect attributes.",
-        "Mapbox is the default. Select another configured provider in the basemap menu. Saved projects retain the selection. Export reports unavailable imagery instead of substituting a placeholder."
+        "Choose a configured provider in the basemap menu. Opening a saved project restores its basemap. If the basemap cannot load for export, check the network or select another provider."
       ]
     },
     {
@@ -340,7 +340,7 @@
       "items": [
         "The target list contains queryable vector sources already loaded in the layer tree, with duplicate sources combined.",
         "Load data first, choose a target, and draw or specify the spatial extent. Hidden layers remain loaded; raster data is not a vector-query target.",
-        "Removing the final layer for a source clears its query selection and results. Queries run against the source; existing layer attribute filters are not automatically inherited."
+        "Spatial queries use the vector source and the selected extent. Existing attribute filters apply only to the layer. After changing the extent, run the query again before inspecting or exporting results. Removing the final layer for a source clears its query selection and results."
       ]
     },
     {
@@ -348,7 +348,7 @@
       "title": "Attributes and layers",
       "items": [
         "Use attribute queries to filter data by fields. Check types, operators and null values before loading results as a layer.",
-        "Hiding or removing a layer does not delete its resource. Query results and the visible map extent differ; check the data and extent before exporting."
+        "You can reload a removed layer from the data catalogue. Before export, check the selected data and map extent."
       ]
     },
     {
@@ -357,7 +357,7 @@
       "items": [
         "Open Upload in Data Resources and select an authorized project for your data.",
         "Choose geographic or non-geographic data according to coordinate information. Preview the file and validate fields, CRS, name and source before committing.",
-        "Verify the record, preview and project label in the same project inventory. Switching projects does not change uploaded data ownership."
+        "Uploaded data belongs to the project selected during upload. Return to that project to verify the record, preview and project label."
       ]
     },
     {
@@ -365,7 +365,7 @@
       "title": "Prepare data",
       "items": [
         "Geographic data needs a known CRS and valid geometry or coordinate fields. Distinguish geographic and projected coordinates and their units. Document non-geographic field meanings, units and missing values.",
-        "Provide identifiable names, sources, dates or versions. Review previews and warnings before committing; successful import does not replace scientific quality review."
+        "Provide identifiable names, sources, dates or versions. Check the import preview and warnings before submitting. Review scientific quality before using the data for analysis."
       ]
     },
     {
@@ -373,17 +373,18 @@
       "title": "Data inventory",
       "items": [
         "Inventory lists authorized data in the current project, with name and type filters. Geographic classification depends on usable coordinates or geometry.",
-        "Resource access follows its project label. If private data is missing, check the current project and assigned labels; there is no extra audience-role setting on resources."
+        "If a private resource is missing, check the current project and your access to that project."
       ]
     },
     {
       "id": "project-topic",
       "title": "Projects, cartography and outputs",
       "items": [
-        "Projects store layer references, queries, symbology, basemap and map view. The list is paginated; full snapshots are fetched only on opening.",
-        "Edits and overwrites must use the last-read version. If another window saved first, the server rejects the overwrite. Retain your edits, reload, compare changes and save again.",
-        "Create a layout draft and drag the map frame, title, legend, north arrow, scale and overview. Image, grid and scale use the same output extent; the scale represents the map centre.",
-        "Use the existing paper, DPI and output formats. Preview, create a version and publish to the owning project. Public is readable by everyone; download and restoration require the relevant permissions."
+        "In the Projects tab, the layer tree shows the current project above the saved projects. Select Load to restore a saved project's layers and map view.",
+        "Expand a layer to view its details and legend. Right-click a layer or open its menu to inspect properties, zoom to its extent or open its attribute table.",
+        "Edit or overwrite the latest loaded version. If a version conflict occurs, retain your edits, reload the project, compare changes and save again.",
+        "Create a thematic-map draft and arrange its map frame, title, legend, north arrow, scale bar and overview. The main map, grid and scale bar use the same output extent. The scale bar represents the local scale near the map centre.",
+        "Set the paper size, DPI and output format, then preview and publish a version. Project members can view published outputs. Outputs in Public are available to everyone. Downloading and restoring require the corresponding permissions."
       ]
     },
     {
@@ -392,7 +393,7 @@
       "items": [
         "Administration exposes user, project, resource, output, log and backup management according to permissions. Super administrators access every project but business operations still select one.",
         "Published news and knowledge are public regardless of project. New uploads stay private to the uploading editor until Save commits the body, cover, captions and attachments together.",
-        "Cancel removes staged uploads. Files left by an interrupted session expire after 24 hours and become inaccessible. A later upload or an administrator's cleanup removes expired files. Existing article content and learning links are unchanged."
+        "Cancel discards the attachments staged during this edit. If editing is interrupted, the staged attachments expire after 24 hours. A later upload or administrator cleanup removes them."
       ]
     },
     {

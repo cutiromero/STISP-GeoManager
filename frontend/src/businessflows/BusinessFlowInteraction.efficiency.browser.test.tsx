@@ -327,9 +327,7 @@ it("hides old processing content immediately after a control-only cancellation",
     ).not.toBeInTheDocument(),
   );
   expect(screen.queryByText("引用与结果相符。")).not.toBeInTheDocument();
-  expect(
-    screen.getByText("任务已停止。此前的处理正文不再在此处展示。"),
-  ).toBeVisible();
+  expect(screen.getByText("任务已停止。")).toBeVisible();
   expect(businessFlowsApi.run).not.toHaveBeenCalled();
 });
 it("hides protected actor content after an explicit permission rejection", async () => {
@@ -342,7 +340,7 @@ it("hides protected actor content after an explicit permission rejection", async
   expect(
     screen.queryByText("执行结果已核对真实资料。"),
   ).not.toBeInTheDocument();
-  expect(screen.getByText("访问权限已变化，处理内容已隐藏。")).toBeVisible();
+  expect(screen.getByText("当前权限无法查看任务过程。")).toBeVisible();
 });
 it("opens professional review lazily and never substitutes a generic approval", async () => {
   const flow = businessFlowRun({

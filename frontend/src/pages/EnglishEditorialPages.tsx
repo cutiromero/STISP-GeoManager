@@ -59,12 +59,15 @@ export function EnglishHelpCenter() {
   const guides = helpContent.english.filter((guide) =>
     canReadHelp(guide.id, user),
   );
+  const updated = new Intl.DateTimeFormat("en-GB", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  }).format(new Date(helpContent.updatedAt));
   return (
     <section className="about-v2-section">
       <Typography.Title level={2}>Platform help</Typography.Title>
       <Typography.Paragraph>
-        Updated 18 September 2026. Project access, data workflows and
-        cartography.
+        Updated {updated}. Project access, data workflows and cartography.
       </Typography.Paragraph>
       <Button
         onClick={() =>
@@ -381,10 +384,10 @@ export function EnglishKnowledgePage() {
                   stewardship
                 </Typography.Title>
                 <Typography.Paragraph>
-                  Restoration is not a single watering event. It is a long-term
-                  program based on river processes, ecological gates, diversion
-                  channels, groundwater monitoring, permanent plots, and field
-                  stewardship.
+                  Poplar forest restoration follows river processes. Ecological
+                  gates and diversion channels distribute water. Groundwater
+                  monitoring, permanent plots, and forest patrols track
+                  recovery.
                 </Typography.Paragraph>
               </div>
               <figure>

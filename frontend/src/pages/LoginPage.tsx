@@ -1,7 +1,6 @@
 import {
   LockOutlined,
   LoginOutlined,
-  SafetyCertificateOutlined,
   UserAddOutlined,
   UserOutlined,
   UserSwitchOutlined,
@@ -244,10 +243,6 @@ export default function LoginPage() {
                   {t("auth.registerNewAccount")}
                 </Button>
               )}
-            </div>
-            <div className="login-security-note">
-              <SafetyCertificateOutlined style={{ fontSize: 16 }} />
-              <span>{t("auth.permissionsAfterLogin")}</span>
             </div>
           </Form>
         ) : (

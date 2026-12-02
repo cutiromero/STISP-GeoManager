@@ -6,7 +6,7 @@ import {
   BranchesOutlined,
   CheckCircleOutlined,
   DownloadOutlined,
-  FilePdfOutlined,
+  FileTextOutlined,
   GlobalOutlined,
   LinkOutlined,
   ReadOutlined,
@@ -357,7 +357,7 @@ export function DocsSection({ section }: { section: AboutSection }) {
   );
   const faq = helpFaq.filter(
     (item) =>
-      !!user?.permissions.canAccessAdmin || !/管理员|PDF/.test(item.question),
+      !!user?.permissions.canAccessAdmin || !item.question.includes("管理员"),
   );
   const saveHelp = () =>
     downloadHelp(
@@ -437,7 +437,7 @@ export function DocsSection({ section }: { section: AboutSection }) {
           </div>
         </div>
         <div className="about-page-help-download">
-          <FilePdfOutlined />
+          <FileTextOutlined />
           <strong>离线帮助文档</strong>
           <small>当前账号适用的操作指南</small>
           <Button onClick={saveHelp} icon={<DownloadOutlined />} type="primary">
@@ -511,7 +511,7 @@ export function DocsSection({ section }: { section: AboutSection }) {
 
         <aside className="about-page-help-side">
           <section className="about-page-help-side-panel about-page-help-download-panel">
-            <FilePdfOutlined />
+            <FileTextOutlined />
             <strong>我的帮助文档</strong>
             <p>当前账号适用的操作指南</p>
             <Button

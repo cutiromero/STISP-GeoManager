@@ -269,7 +269,7 @@ export default function EditorialPage({
             </details>
             <p className="editorial-reading-note">
               <strong>读图说明：</strong>
-              曲线和算例用于说明方法，不代表实地测量；遇到具体地块，还要核对当地资料。
+              图中的曲线和算例用于演示方法。判断具体地块时，请以当地观测资料为依据。
             </p>
           </section>
         )}

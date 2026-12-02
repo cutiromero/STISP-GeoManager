@@ -82,7 +82,7 @@ export default function ProjectManagementPage() {
           <Card title={ui("项目功能全局开关")}>
             <Typography.Paragraph type="secondary">
               {ui(
-                "全局开启覆盖单项目开关；关闭后恢复各项目设置。内容配置仍独立，不会复制其他项目的数据。",
+                "全局开启后，各项目均启用该功能。关闭后按各项目自己的开关生效。内容和访问权限按项目管理。",
               )}
             </Typography.Paragraph>
             <Space wrap>
@@ -214,11 +214,16 @@ export default function ProjectManagementPage() {
               {
                 title: ui("删除"),
                 render: (_, project: ProjectTag) => (
-                  <ProjectDeleteButton project={project} disabled={!context.canManage || saving}
+                  <ProjectDeleteButton
+                    project={project}
+                    disabled={!context.canManage || saving}
                     onDeleted={async () => {
-                      setIds(previous => previous.filter(id => id !== project.id));
+                      setIds((previous) =>
+                        previous.filter((id) => id !== project.id),
+                      );
                       await context.refresh();
-                    }} />
+                    }}
+                  />
                 ),
               },
               {

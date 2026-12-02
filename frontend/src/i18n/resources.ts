@@ -367,7 +367,7 @@ export const zhCN = {
         "连接数据、知识与算法，让科研分析在同一工作空间中展开。",
       login: "用户登录",
       register: "用户注册",
-      loginSubtitle: "登录后进入地理工作台，后台功能按权限显示。",
+      loginSubtitle: "登录后进入地理工作台。",
       registerSubtitle:
         "自助注册默认获得普通用户权限，科研用户权限需提交申请并由管理员审核。",
       username: "账号",
@@ -385,9 +385,7 @@ export const zhCN = {
       registerFailed: "注册失败",
       accountOrPasswordIncorrect: "账号或密码错误",
       contactAdminTitle: "请联系平台管理员重置密码",
-      contactAdminDescription:
-        "当前阶段暂未接入邮件找回密码。请联系平台管理员在“认证授权—用户管理”中重置密码，并妥善保存管理员提供的临时密码。",
-      permissionsAfterLogin: "后台功能和数据范围将在登录后按账号权限显示。",
+      contactAdminDescription: "请使用管理员提供的临时密码登录。",
       standardUser: "普通用户",
       researchUser: "申请科研用户",
       displayName: "姓名",
@@ -601,7 +599,7 @@ export const zhCN = {
       typeSuffix: "类",
       permissionTitle: "当前账号暂无成果查看权限",
       permissionDescription:
-        "成果页面保留统一入口；获得专题图成果或成果文件查看权限后，将自动显示可访问的已发布成果。",
+        "如需查看专题图或成果文件，请联系管理员开通相应权限。",
       searchPlaceholder: "搜索成果名称、分类、工程或提供单位",
       formatPlaceholder: "成果格式",
       cardView: "卡片",
@@ -1500,7 +1498,7 @@ export const enUS = {
       analytics: "Data Analytics",
       results: "Results",
       warning: "Agent",
-      businessFlows: "Business flows",
+      businessFlows: "Scientific Workflows",
       agentManagement: "Agent settings",
       administration: "Administration",
       knowledge: "Poplar Knowledge",
@@ -1586,8 +1584,7 @@ export const enUS = {
         "Connect data, knowledge and algorithms in one research workspace.",
       login: "Sign in",
       register: "Create account",
-      loginSubtitle:
-        "Sign in to open the geographic workspace. Administrative features are shown according to your permissions.",
+      loginSubtitle: "Sign in to open the geographic workspace.",
       registerSubtitle:
         "Self-registered accounts receive standard access. Research access requires an application and administrator approval.",
       username: "Account",
@@ -1607,9 +1604,7 @@ export const enUS = {
       contactAdminTitle:
         "Contact the platform administrator to reset your password",
       contactAdminDescription:
-        "Email-based password recovery is not available yet. Ask the platform administrator to reset your password under Authorization – User Management, and keep the temporary password secure.",
-      permissionsAfterLogin:
-        "Administrative features and data access will be shown according to the signed-in account.",
+        "Sign in with the temporary password provided by the administrator.",
       standardUser: "Standard user",
       researchUser: "Apply for research access",
       displayName: "Name",
@@ -1839,7 +1834,7 @@ export const enUS = {
       typeSuffix: "types",
       permissionTitle: "This account cannot view results",
       permissionDescription:
-        "This page remains available as the common entry point. Accessible published results will appear automatically after thematic-map or result-file permission is granted.",
+        "Contact an administrator for access to thematic maps or result files.",
       searchPlaceholder: "Search by name, category, project, or provider",
       formatPlaceholder: "Result format",
       cardView: "Cards",
