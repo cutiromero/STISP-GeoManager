@@ -7,13 +7,27 @@ import {
 } from "@testing-library/react";
 import { App } from "antd";
 import { MemoryRouter } from "react-router-dom";
-import { expect, it, vi } from "vitest";
+import { beforeEach, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { requestJson } from "../api/client";
-import type { OfficialMonitoringProduct } from "../api/generated/types.gen";
+import type {
+  OfficialMonitoringProduct,
+  ProjectTag,
+} from "../api/generated/types.gen";
+import EcologyMonitorPage from "../pages/EcologyMonitorPage";
 import monitorStyles from "../pages/ecology-monitor.css?inline";
 import OfficialMonitoringDashboard from "./OfficialMonitoringDashboard";
 
+const scope = vi.hoisted(() => ({
+  current: "1",
+  projects: [] as ProjectTag[],
+}));
+vi.mock("../projects/ProjectContext", () => ({
+  useProjectContext: () => scope,
+}));
+vi.mock("../contexts/AppContext", () => ({
+  useAppContext: () => ({ user: { id: 7 } }),
+}));
 vi.mock("../api/client", async (original) => ({
   ...(await original<typeof import("../api/client")>()),
   requestJson: vi.fn(),
@@ -40,6 +54,10 @@ vi.mock("./ProductMap", () => ({
     </>
   ),
 }));
+
+beforeEach(() => {
+  vi.mocked(requestJson).mockReset();
+});
 
 function item(id: number, label: string, area: number) {
   return {
@@ -120,6 +138,102 @@ it("轮播切换真实区域指标和已登记图层，不查询来源或执行�
   expect(vi.mocked(requestJson).mock.calls.map(([path]) => path)).toEqual([
     "/api/ecology/monitoring/official/?scene=landcover",
   ]);
+});
+
+it("刷新后保留仍可用的区域，区域被移除时才展示第一项", async () => {
+  const first = item(7, "初始区域", 1832);
+  const selected = item(8, "手动选择区域", 410);
+  const replacement = item(9, "新登记区域", 520);
+  vi.mocked(requestJson)
+    .mockResolvedValueOnce({ scene: "landcover", items: [first, selected] })
+    .mockResolvedValueOnce({
+      scene: "landcover",
+      items: [
+        replacement,
+        first,
+        { ...selected, display: { styleHash: "fresh" } },
+      ],
+    })
+    .mockResolvedValueOnce({
+      scene: "landcover",
+      items: [replacement, first],
+    });
+  show("landcover");
+  const overview = await screen.findByRole("region", { name: "区域成果一览" });
+  const refreshedMap = screen.getByTestId("official-map-handoff");
+  fireEvent.click(
+    within(overview).getByRole("button", { name: /手动选择区域/ }),
+  );
+  expect(refreshedMap).toHaveTextContent('[8,true,"style-8"]');
+  const refresh = screen.getByRole("button", { name: /刷新成果/ });
+  await waitFor(() => expect(refresh).not.toHaveClass("ant-btn-loading"));
+  fireEvent.click(refresh);
+  await waitFor(() =>
+    expect(refreshedMap).toHaveTextContent('[8,true,"fresh"]'),
+  );
+  expect(
+    within(overview).getByRole("button", { name: /手动选择区域/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+
+  await waitFor(() => expect(refresh).not.toHaveClass("ant-btn-loading"));
+  fireEvent.click(refresh);
+  await waitFor(() =>
+    expect(refreshedMap).toHaveTextContent('[9,true,"style-9"]'),
+  );
+  expect(
+    within(overview).getByRole("button", { name: /新登记区域/ }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
+it("切换正式监测场景和项目后，从新范围的第一项开始", async () => {
+  scope.current = "1";
+  scope.projects = [1, 2].map((id) => ({
+    id,
+    code: `qa-${id}`,
+    name: `验收项目 ${id}`,
+    description: "",
+    isDefault: id === 1,
+    isActive: true,
+    sortOrder: id,
+    enabledFeatures: ["ecology_monitor"],
+    monitorConfig: {
+      title: `验收监测 ${id}`,
+      source: "remote_sensing_products",
+      initialView: { center: [107, 24], zoom: 1, regionZoom: 9 },
+      scenes: ["landcover", "wildfire"],
+    },
+  }));
+  vi.mocked(requestJson).mockImplementation(async (url) => ({
+    items: url?.includes("wildfire")
+      ? scope.current === "1"
+        ? [item(10, "野火初始区", 520), item(11, "野火二区", 921)]
+        : [item(12, "新项目野火区", 706), item(11, "同编号的其他区域", 710)]
+      : [item(7, "地表初始区", 1832), item(11, "地表二区", 410)],
+  }));
+  const view = () => (
+    <MemoryRouter initialEntries={["/results/ecology-monitor"]}>
+      <EcologyMonitorPage />
+    </MemoryRouter>
+  );
+  const rendered = render(view());
+  const map = await screen.findByRole("region", { name: "正式成果地图" });
+  await within(map).findByRole("heading", { name: "地表初始区" });
+  fireEvent.click(screen.getByRole("button", { name: "下一区域" }));
+  await within(map).findByRole("heading", { name: "地表二区" });
+  fireEvent.click(screen.getByRole("button", { name: "野火", exact: true }));
+  await within(
+    await screen.findByRole("region", { name: "正式成果地图" }),
+  ).findByRole("heading", { name: "野火初始区" });
+  fireEvent.click(screen.getByRole("button", { name: "下一区域" }));
+  await screen.findByRole("heading", { name: "野火二区" });
+
+  scope.current = "2";
+  rendered.rerender(view());
+  await screen.findByRole("heading", { name: "新项目野火区" });
+  expect(screen.queryByRole("heading", { name: "野火二区" })).toBeNull();
+  expect(
+    screen.getByRole("button", { name: "野火", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
 });
 
 it("把四项正式成果铺到右下，仍使用透明卡片；翻组联动地图", async () => {
@@ -373,7 +487,9 @@ it("冰川固定右栏，用不同文字颜色区分变化指标与正负面积�
   });
   show("glacier");
   const changes = await screen.findByRole("region", {name:"登记期变化"});
-  expect(screen.getByText("登记期不是影像拍摄日期")).toBeVisible();
+  expect(
+    screen.getByText("标准图标注登记期，玛纳斯冰川影像标注观测期"),
+  ).toBeVisible();
   expect(screen.queryByText("以登记的实际观测期与统计口径为准")).not.toBeInTheDocument();
   await waitFor(() => expect(within(changes).getByText("2026-11-22 → 2026-11-23")).toBeVisible());
   expect(within(changes).getByText("编码变化占比")).toBeVisible();

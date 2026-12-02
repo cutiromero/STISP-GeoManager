@@ -121,7 +121,7 @@ export default function OfficialMonitoringDashboard({
         if (controller.signal.aborted) return;
         const index = next.findIndex((row) => row.id === selected.current);
         setItems(next);
-        setCurrent(initial || index < 0 ? 0 : index);
+        setCurrent(index < 0 ? 0 : index);
         setFailure("");
       } catch (error: unknown) {
         if (controller.signal.aborted) return;
@@ -193,9 +193,7 @@ export default function OfficialMonitoringDashboard({
           ? product && isManans(product)
             ? "查看 Sentinel-2 冰川解译与面积统计"
             : "按登记期查看分类变化"
-          : product
-            ? "正式成果展示 · 只读"
-            : "正式成果展示"
+          : "正式成果"
       }
       sourceLabel={english}
     >

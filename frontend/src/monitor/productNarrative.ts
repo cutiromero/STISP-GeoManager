@@ -48,8 +48,8 @@ export function productNarrative(product: MonitoringProduct, english = false) {
             ? `${period}: ${observation.unit === "ha" ? "observed burned area" : "mean fire radiative power density"} ${quantity} ${observation.unit}${cells === undefined ? "" : `; ${cells} grid cells with positive observations`}.`
             : `${period}，${observation.unit === "ha" ? "观测火烧面积" : "平均火辐射功率密度"} ${quantity} ${observation.unit}${cells === undefined ? "" : `，${cells} 个格网有正观测值`}。`,
       advice: english
-        ? "Historical observations describe the selected period. Check valid coverage and the regional series before comparing periods."
-        : "这是所选时段的历史观测。比较前请核对有效覆盖率与区域序列；格网数量不等同于火点数量。",
+        ? "Counts describe grid cells with positive observations. Compare historical periods with consistent valid coverage and regional series."
+        : "格网数按正观测值统计。跨期比较需核对有效覆盖率和区域序列。",
     };
   }
   if (product.scene === "landcover" && product.classification) {
@@ -65,8 +65,8 @@ export function productNarrative(product: MonitoringProduct, english = false) {
             : `有效统计区 ${area} km²。已识别类别中，${largest.name}占比最高，为 ${number(largest.percent)}%（${number(largest.areaKm2, 3)} km²）。`
           : product.interpretation,
       advice: english
-        ? "Inspect boundaries against the RGB image. Bare land is the valid area outside the five extracted classes."
-        : "可结合原始 RGB 影像核查边界。裸地表示五类之外的有效剩余区，不作为独立裸土识别结论。",
+        ? "Bare land is the valid area outside the five extracted classes. Use the source RGB imagery to check boundaries."
+        : "「裸地」为五类之外的有效区域。可用原始 RGB 影像核查边界。",
     };
   }
   return { summary: product.interpretation, advice: undefined };

@@ -75,6 +75,9 @@ export default function MonitorDashboardFrame({
     }
   };
   const state = { animated, visible };
+  const fullscreenLabel = t(
+    fullscreen ? "monitor.exitFullscreen" : "monitor.fullscreen",
+  );
   return (
     <MonitorLayerStatusProvider>
       <div
@@ -111,12 +114,13 @@ export default function MonitorDashboardFrame({
             {actions}
             <Button
               size="small"
+              aria-label={fullscreenLabel}
               icon={
                 fullscreen ? <FullscreenExitOutlined /> : <FullscreenOutlined />
               }
               onClick={() => void toggleFullscreen()}
             >
-              {t(fullscreen ? "monitor.exitFullscreen" : "monitor.fullscreen")}
+              {fullscreenLabel}
             </Button>
             <Button
               size="small"
@@ -138,7 +142,9 @@ export default function MonitorDashboardFrame({
             {footerNote ??
               (displayOnly
                 ? scene === "glacier"
-                  ? "登记期不是影像拍摄日期"
+                  ? locale === "en-US"
+                    ? "Reference maps show the registration period. Manas Glacier imagery shows the observation period."
+                    : "标准图标注登记期，玛纳斯冰川影像标注观测期"
                   : "以登记的实际观测期与统计口径为准"
                 : t(
                     reducedMotion
