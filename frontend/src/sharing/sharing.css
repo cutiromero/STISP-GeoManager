@@ -58,6 +58,14 @@
   display: grid;
   gap: 12px;
 }
+.share-center-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 96px;
+  color: #405c76;
+}
 .share-invitation {
   padding: 17px 18px;
   border: 1px solid #e0e8f0;

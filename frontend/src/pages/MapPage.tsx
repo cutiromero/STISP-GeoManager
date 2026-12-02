@@ -720,6 +720,11 @@ function MapWorkspace() {
   const english =
     i18n.resolvedLanguage?.toLowerCase().startsWith("en") ?? false;
   const [searchParams, setSearchParams] = useSearchParams();
+  const { state: navigationState } = useLocation();
+  const sharedWorkspaceOpen =
+    typeof navigationState?.sharedWorkspaceOpen === "string"
+      ? navigationState.sharedWorkspaceOpen
+      : undefined;
   const initialGeoInsightCache = lastGeoInsightCache;
 
   const [resources, setResources] = useState<ResourceListItem[]>([]);
@@ -868,7 +873,9 @@ function MapWorkspace() {
     [clearSpatialQueryState],
   );
   const latestResourceFiltersRef = useRef<ResourceFilters>({});
-  const loadedSceneIdRef = useRef<number | null>(null);
+  const loadedSceneRef = useRef<{ id: number; shareOpen?: string } | null>(
+    null,
+  );
   const loadedCompositionIdRef = useRef<number | null>(null);
   const mapErrorNotificationHistoryRef = useRef(new Map<string, number>());
   const permissions = {
@@ -2689,7 +2696,7 @@ function MapWorkspace() {
   useEffect(() => {
     const sceneIdText = searchParams.get("sceneId")?.trim();
     if (!sceneIdText) {
-      loadedSceneIdRef.current = null;
+      loadedSceneRef.current = null;
       return;
     }
     const sceneId = Number(sceneIdText);
@@ -2701,16 +2708,23 @@ function MapWorkspace() {
       );
       return;
     }
-    if (!mapObject || loadedSceneIdRef.current === sceneId) {
+    const loaded = loadedSceneRef.current;
+    if (
+      !mapObject ||
+      (loaded?.id === sceneId &&
+        (!sharedWorkspaceOpen || loaded.shareOpen === sharedWorkspaceOpen))
+    ) {
       return;
     }
-    loadedSceneIdRef.current = sceneId;
+    const opening = { id: sceneId, shareOpen: sharedWorkspaceOpen };
+    loadedSceneRef.current = opening;
     setActiveLeftPanel("projects");
     async function loadSceneFromUrl() {
       try {
         await loadWorkspaceSceneById(sceneId);
       } catch (error) {
-        loadedSceneIdRef.current = null;
+        if (loadedSceneRef.current !== opening) return;
+        loadedSceneRef.current = null;
         message.error(
           error instanceof Error
             ? error.message
@@ -2721,7 +2735,14 @@ function MapWorkspace() {
       }
     }
     void loadSceneFromUrl();
-  }, [english, loadWorkspaceSceneById, mapObject, message, searchParams]);
+  }, [
+    english,
+    loadWorkspaceSceneById,
+    mapObject,
+    message,
+    searchParams,
+    sharedWorkspaceOpen,
+  ]);
 
   const layerContextValue: LayerContextValue = {
     groups: layerGroups.groups,

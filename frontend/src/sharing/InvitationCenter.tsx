@@ -19,11 +19,13 @@ import {
 } from "antd";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { ApiError } from "../api/client";
 import { sharingApi, type ShareInvitation } from "../api/sharing";
 import type { ShareInvitationList } from "../api/generated/types.gen";
 import { useAppContext } from "../contexts/AppContext";
 import { useProjectContext } from "../projects/ProjectContext";
 import { createUuid } from "../utils/uuid";
+import { notifyWorkspaceInventoryChanged } from "../workspace/workspaceSync";
 import {
   invitationsChanged,
   notifyInvitationsChanged,
@@ -34,6 +36,7 @@ import { parseShareList } from "./shareResponses";
 import "./sharing.css";
 
 type Box = "received" | "sent";
+type InvitationAction = "accept" | "reject" | "open" | "read";
 const pageSize = 12;
 
 export default function InvitationCenter() {
@@ -54,24 +57,26 @@ export default function InvitationCenter() {
     received: 1,
     sent: 1,
   });
-  const [loading, setLoading] = useState(false);
+  const [pending, setPending] = useState<Partial<Record<Box, number>>>({});
   const [errors, setErrors] = useState<Partial<Record<Box, string>>>({});
-  const [busy, setBusy] = useState<number[]>([]);
+  const [busy, setBusy] = useState(new Map<number, InvitationAction>());
   const generation = useRef(0);
-  const busyRef = useRef(new Set<number>());
+  const busyRef = useRef(new Map<number, InvitationAction>());
   const refreshing = useRef<Partial<Record<Box, number>>>({});
   const requests = useRef<Record<Box, number>>({ received: 0, sent: 0 });
   const pageRef = useRef(pages);
   pageRef.current = pages;
 
   const refresh = useCallback(
-    async (selected: Box) => {
+    async (selected: Box, refreshAfterChange = false) => {
       if (!signedIn) return;
       const offset = (pageRef.current[selected] - 1) * pageSize;
-      if (refreshing.current[selected] === offset) return;
+      if (!refreshAfterChange && refreshing.current[selected] === offset)
+        return;
       const current = generation.current;
       const token = ++requests.current[selected];
       refreshing.current[selected] = offset;
+      setPending((prior) => ({ ...prior, [selected]: offset }));
       try {
         const data = parseShareList(
           await sharingApi.list(selected, offset, pageSize),
@@ -95,63 +100,87 @@ export default function InvitationCenter() {
         if (
           current === generation.current &&
           token === requests.current[selected]
-        )
+        ) {
           delete refreshing.current[selected];
+          setPending((prior) => ({ ...prior, [selected]: undefined }));
+        }
       }
     },
     [user?.id, signedIn],
   );
 
-  const refreshAll = useCallback(async () => {
-    setLoading(true);
-    await Promise.all([refresh("received"), refresh("sent")]);
-    setLoading(false);
-  }, [refresh]);
+  const refreshAll = useCallback(
+    (refreshAfterChange = false) => {
+      void refresh("received", refreshAfterChange);
+      void refresh("sent", refreshAfterChange);
+    },
+    [refresh],
+  );
 
   useEffect(() => {
     generation.current += 1;
     refreshing.current = {};
     busyRef.current.clear();
-    setBusy([]);
+    setBusy(new Map());
     pageRef.current = { received: 1, sent: 1 };
     setPages(pageRef.current);
     setLists({});
     setErrors({});
+    setPending({});
     if (!signedIn) return;
     void refreshAll();
     const recheck = () => {
       if (document.visibilityState === "visible") void refreshAll();
     };
+    const recheckAfterChange = () => {
+      if (document.visibilityState === "visible") refreshAll(true);
+    };
     const timer = window.setInterval(recheck, 60_000);
     window.addEventListener("focus", recheck);
-    window.addEventListener(invitationsChanged, recheck);
+    window.addEventListener(invitationsChanged, recheckAfterChange);
     return () => {
       generation.current += 1;
       window.clearInterval(timer);
       window.removeEventListener("focus", recheck);
-      window.removeEventListener(invitationsChanged, recheck);
+      window.removeEventListener(invitationsChanged, recheckAfterChange);
     };
   }, [refreshAll, user?.id, signedIn]);
 
   async function act(
     invitation: ShareInvitation,
+    action: InvitationAction,
     operation: () => Promise<unknown>,
   ) {
     if (busyRef.current.has(invitation.id)) return;
-    busyRef.current.add(invitation.id);
-    setBusy([...busyRef.current]);
+    const current = generation.current;
+    busyRef.current.set(invitation.id, action);
+    setBusy(new Map(busyRef.current));
     try {
       await operation();
-      notifyInvitationsChanged();
+      if (current === generation.current && action !== "open")
+        notifyInvitationsChanged();
     } catch (reason) {
-      message.error(
-        reason instanceof Error
-          ? reason.message
-          : ui("操作失败，请重试", "Action failed. Try again."),
-      );
+      if (current === generation.current) {
+        message.error(
+          reason instanceof Error
+            ? reason.message
+            : ui("操作失败，请重试", "Action failed. Try again."),
+        );
+        if (
+          action === "open" &&
+          reason instanceof ApiError &&
+          [403, 404, 409].includes(reason.status)
+        ) {
+          notifyInvitationsChanged();
+          if (invitation.target.kind !== "compute_output")
+            notifyWorkspaceInventoryChanged(invitation.target.kind);
+        }
+      }
     } finally {
-      busyRef.current.delete(invitation.id);
-      setBusy([...busyRef.current]);
+      if (current === generation.current) {
+        busyRef.current.delete(invitation.id);
+        setBusy(new Map(busyRef.current));
+      }
     }
   }
 
@@ -177,15 +206,24 @@ export default function InvitationCenter() {
           }
         : undefined,
     }));
-    message.success(
-      updated.detail ||
-        (decision === "accept"
-          ? ui("已接受分享，可点击打开", "Share accepted. You can now open it.")
-          : ui(
-              "已拒绝分享，对方会收到通知",
-              "Share rejected. The sender will be notified.",
-            )),
-    );
+    if (updated.status === "unavailable") {
+      message.warning(
+        updated.detail || ui("分享已不可用", "This share is unavailable."),
+      );
+    } else if (updated.status === "accepted") {
+      if (updated.target.kind !== "compute_output")
+        notifyWorkspaceInventoryChanged(updated.target.kind);
+      message.success(
+        ui("已接受分享，可点击打开", "Share accepted. You can now open it."),
+      );
+    } else if (updated.status === "rejected") {
+      message.success(
+        ui(
+          "已拒绝分享，对方会收到通知",
+          "Share declined. The sender will be notified.",
+        ),
+      );
+    }
   }
 
   async function openInvitation(invitation: ShareInvitation) {
@@ -202,7 +240,12 @@ export default function InvitationCenter() {
       );
     const go = () => {
       setOpen(false);
-      navigate(path);
+      navigate(path, {
+        state:
+          data.target.kind === "workspace"
+            ? { sharedWorkspaceOpen: createUuid() }
+            : undefined,
+      });
     };
     if (project && String(data.target.projectTagId) !== project.current)
       project.choose(String(data.target.projectTagId), go);
@@ -210,7 +253,9 @@ export default function InvitationCenter() {
   }
 
   if (!signedIn) return null;
-  const list = lists[box];
+  const offset = (pages[box] - 1) * pageSize;
+  const list = lists[box]?.offset === offset ? lists[box] : undefined;
+  const loading = pending[box] === offset;
   const unread =
     (lists.received?.unreadCount ?? 0) + (lists.sent?.unreadCount ?? 0);
   const label = (invitation: ShareInvitation) =>
@@ -266,18 +311,24 @@ export default function InvitationCenter() {
             style={{ marginBottom: 16 }}
           />
         )}
-        <Spin spinning={loading && !list}>
-          {!list?.items.length ? (
+        <Spin spinning={loading && Boolean(list)}>
+          {loading && !list ? (
+            <div className="share-center-loading" role="status">
+              <Spin size="small" />
+              {ui("正在读取分享通知…", "Loading share notifications…")}
+            </div>
+          ) : !list?.items.length && !errors[box] ? (
             <Empty
               image={Empty.PRESENTED_IMAGE_SIMPLE}
               description={ui("暂无分享邀请", "No share invitations")}
             />
-          ) : (
+          ) : list?.items.length ? (
             <div className="share-center-list">
               {list.items.map((invitation) => {
                 const other =
                   box === "received" ? invitation.sender : invitation.recipient;
-                const working = busy.includes(invitation.id);
+                const action = busy.get(invitation.id);
+                const working = Boolean(action);
                 return (
                   <article
                     className={`share-invitation${invitation.unread ? " is-unread" : ""}`}
@@ -327,10 +378,11 @@ export default function InvitationCenter() {
                             <Button
                               size="small"
                               disabled={working}
+                              loading={action === "reject"}
                               icon={<CloseOutlined />}
                               aria-label={ui("拒绝", "Decline")}
                               onClick={() =>
-                                void act(invitation, () =>
+                                void act(invitation, "reject", () =>
                                   respond(invitation, "reject"),
                                 )
                               }
@@ -341,10 +393,11 @@ export default function InvitationCenter() {
                               size="small"
                               type="primary"
                               disabled={working}
+                              loading={action === "accept"}
                               icon={<CheckOutlined />}
                               aria-label={ui("接受分享", "Accept")}
                               onClick={() =>
-                                void act(invitation, () =>
+                                void act(invitation, "accept", () =>
                                   respond(invitation, "accept"),
                                 )
                               }
@@ -359,8 +412,9 @@ export default function InvitationCenter() {
                             type="primary"
                             aria-label={ui("打开", "Open")}
                             disabled={working}
+                            loading={action === "open"}
                             onClick={() =>
-                              void act(invitation, () =>
+                              void act(invitation, "open", () =>
                                 openInvitation(invitation),
                               )
                             }
@@ -374,8 +428,9 @@ export default function InvitationCenter() {
                             size="small"
                             aria-label={ui("标为已读", "Mark read")}
                             disabled={working}
+                            loading={action === "read"}
                             onClick={() =>
-                              void act(invitation, () =>
+                              void act(invitation, "read", () =>
                                 sharingApi.read(invitation.id),
                               )
                             }
@@ -389,14 +444,14 @@ export default function InvitationCenter() {
                 );
               })}
             </div>
-          )}
+          ) : null}
         </Spin>
-        {(list?.total ?? 0) > pageSize && (
+        {(lists[box]?.total ?? 0) > pageSize && (
           <div className="share-center-pagination">
             <Pagination
               size="small"
               current={pages[box]}
-              total={list?.total}
+              total={lists[box]?.total}
               pageSize={pageSize}
               showSizeChanger={false}
               onChange={(page) => {

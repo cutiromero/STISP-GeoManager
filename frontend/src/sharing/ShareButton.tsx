@@ -1,14 +1,5 @@
 import { ShareAltOutlined, UserOutlined } from "@ant-design/icons";
-import {
-  Alert,
-  App,
-  Button,
-  Form,
-  Input,
-  Modal,
-  Space,
-  Typography,
-} from "antd";
+import { Alert, App, Button, Form, Input, Modal, Space } from "antd";
 import { useEffect, useRef, useState } from "react";
 import { sharingApi, type ShareKind } from "../api/sharing";
 import type { ShareCheckResponse } from "../api/generated/types.gen";
@@ -242,12 +233,6 @@ function ShareDialog({
         />
       )}
       {error && <Alert showIcon type="error" title={error} />}
-      <Typography.Paragraph type="secondary" className="share-invite-note">
-        {ui(
-          "邀请不会替对方确认，也不会授予项目管理或编辑权限。",
-          "The recipient decides whether to accept. Project management and editing permissions are unchanged.",
-        )}
-      </Typography.Paragraph>
     </Modal>
   );
 }

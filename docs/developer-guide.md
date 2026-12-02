@@ -3021,6 +3021,8 @@ POST `/api/catalog/resources/delete/` 使用 Session/CSRF 与唯一 `X-Project-I
 
 GET `/api/sharing/invitations/?box=received|sent&limit=30&offset=0`返回本人跨仍有权项目的`items/total/unreadCount/limit/offset`。通知持久保存，`unread`区分收件通知和分享者收到的决定通知；POST `.../{id}/read/`分别标记本人一侧已读。列表不授任何对象访问。
 
+分享通知按收件、发件及页码分别显示加载状态。接受、拒绝、打开和标为已读显示各自的进行中状态。接受工程或专题邀请后自动刷新工作台目录。同一工程邀请可重复打开，每次都按当前项目权限读取工程并恢复保存的图层。打开已失效的邀请时，通知和工作台目录按最新授权更新。
+
 POST `.../{id}/respond/`输入`{decision:accept|reject,idempotencyKey}`，仅收件人处理pending。接受前重新核对双方功能、项目、对象和依赖；失效返回持久`unavailable`及原因，分享者可见结果。首次决定原子保存；重复同决定复用，不同决定409。拒绝不改变对象或授权。刷新恢复原邀请及决定。
 
 GET `.../{id}/open/`仅接受后的参与人调用，再次实时核权，返回安全站内`target.openUrl`及可选单份`output:ComputeOutput`。计算统一从`/compute?sharedInvitation=id`打开独立单输出；地图/预览/下载沿用实际output接口及已接受授权，下载额外要求数据导出，入库额外要求数据新增，不授整任务。工程和专题打开保留原有页面；依赖权限变化后分享不继续生效。

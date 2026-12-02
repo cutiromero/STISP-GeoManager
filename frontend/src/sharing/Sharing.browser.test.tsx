@@ -14,6 +14,8 @@ import type {
   ShareCheckResponse,
   ShareInvitation,
 } from "../api/generated/types.gen";
+import { ApiError } from "../api/client";
+import { workspaceInventoryChangedEvent } from "../workspace/workspaceSync";
 import InvitationCenter from "./InvitationCenter";
 import ShareButton from "./ShareButton";
 import {
@@ -43,7 +45,10 @@ vi.mock("../projects/ProjectContext", () => ({
 function Location() {
   const location = useLocation();
   return (
-    <span data-testid="location">
+    <span
+      data-testid="location"
+      data-shared-workspace-open={location.state?.sharedWorkspaceOpen}
+    >
       {location.pathname}
       {location.search}
     </span>
@@ -81,6 +86,68 @@ beforeEach(() => {
   mocks.check.mockResolvedValue(shareCheck());
   mocks.invite.mockResolvedValue(shareInvitation());
   mocks.open.mockResolvedValue({ target: shareTarget() });
+});
+
+it("keeps a first inbox request visibly loading when the bell opens", async () => {
+  const pending = defer<ReturnType<typeof shareList>>();
+  mocks.list.mockImplementation((box) =>
+    box === "received" ? pending.promise : Promise.resolve(shareList()),
+  );
+  show(<InvitationCenter />);
+  fireEvent.click(screen.getByRole("button", { name: "分享通知" }));
+  expect(await screen.findByText("正在读取分享通知…")).toBeVisible();
+  expect(screen.queryByText("暂无分享邀请")).not.toBeInTheDocument();
+  expect(
+    mocks.list.mock.calls.filter(([box]) => box === "received"),
+  ).toHaveLength(1);
+  pending.resolve(shareList([shareInvitation()]));
+  expect(await screen.findByText("地质成果工程")).toBeVisible();
+});
+
+it("shows the requested page loading instead of the previous page's invitations", async () => {
+  const next = defer<ReturnType<typeof shareList>>();
+  mocks.list.mockImplementation((box, offset) => {
+    if (box === "sent") return Promise.resolve(shareList());
+    if (offset === 12) return next.promise;
+    return Promise.resolve({ ...shareList([shareInvitation()]), total: 13 });
+  });
+  show(<InvitationCenter />);
+  fireEvent.click(screen.getByRole("button", { name: "分享通知" }));
+  expect(await screen.findByText("地质成果工程")).toBeVisible();
+  fireEvent.click(screen.getByTitle("2"));
+  expect(await screen.findByText("正在读取分享通知…")).toBeVisible();
+  expect(screen.queryByText("地质成果工程")).not.toBeInTheDocument();
+  next.resolve({
+    ...shareList([
+      shareInvitation({ id: 31, target: shareTarget({ name: "第二页工程" }) }),
+    ]),
+    offset: 12,
+    total: 13,
+  });
+  expect(await screen.findByText("第二页工程")).toBeVisible();
+});
+
+it("marks each intentional open of the same shared workspace as a new navigation", async () => {
+  const accepted = shareInvitation({ status: "accepted", canRespond: false });
+  mocks.list.mockImplementation(async (box) =>
+    shareList(box === "received" ? [accepted] : []),
+  );
+  show(<InvitationCenter />);
+  async function openSharedWorkspace() {
+    fireEvent.click(screen.getByRole("button", { name: "分享通知" }));
+    fireEvent.click(await screen.findByRole("button", { name: "打开" }));
+  }
+  await openSharedWorkspace();
+  const location = screen.getByTestId("location");
+  await waitFor(() =>
+    expect(location.dataset.sharedWorkspaceOpen).toBeTruthy(),
+  );
+  const firstOpen = location.dataset.sharedWorkspaceOpen;
+  await openSharedWorkspace();
+  await waitFor(() =>
+    expect(location.dataset.sharedWorkspaceOpen).not.toBe(firstOpen),
+  );
+  expect(mocks.open).toHaveBeenCalledTimes(2);
 });
 
 describe("exact username invitation", () => {
@@ -218,16 +285,76 @@ describe("invitation notification center", () => {
       });
       return invitation;
     });
+    const refresh = vi.fn();
+    window.addEventListener(workspaceInventoryChangedEvent, refresh);
+    try {
+      show(<InvitationCenter />);
+      fireEvent.click(screen.getByRole("button", { name: "分享通知" }));
+      fireEvent.click(await screen.findByRole("button", { name: "接受分享" }));
+      const open = await screen.findByRole("button", { name: "打开" });
+      expect(refresh).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          detail: expect.objectContaining({ kind: "workspace" }),
+        }),
+      );
+      fireEvent.click(open);
+      await waitFor(() => expect(mocks.open).toHaveBeenCalledWith(23));
+      await waitFor(() =>
+        expect(screen.getByTestId("location")).toHaveTextContent(
+          "/map?sceneId=17",
+        ),
+      );
+    } finally {
+      window.removeEventListener(workspaceInventoryChangedEvent, refresh);
+    }
+  });
+
+  it("warns when accepting an invitation cannot grant access", async () => {
+    let invitation = shareInvitation();
+    mocks.list.mockImplementation(async (box) =>
+      shareList(box === "received" ? [invitation] : []),
+    );
+    mocks.respond.mockImplementation(async () => {
+      invitation = shareInvitation({
+        status: "unavailable",
+        canRespond: false,
+        detail: "邀请未能接受：工程已删除",
+      });
+      return invitation;
+    });
     show(<InvitationCenter />);
     fireEvent.click(screen.getByRole("button", { name: "分享通知" }));
     fireEvent.click(await screen.findByRole("button", { name: "接受分享" }));
-    fireEvent.click(await screen.findByRole("button", { name: "打开" }));
-    await waitFor(() => expect(mocks.open).toHaveBeenCalledWith(23));
-    await waitFor(() =>
-      expect(screen.getByTestId("location")).toHaveTextContent(
-        "/map?sceneId=17",
-      ),
+    expect(await screen.findByText("已不可用")).toBeVisible();
+    const warning = await screen.findByText("邀请未能接受：工程已删除", {
+      selector: ".ant-message-notice-warning .ant-message-notice-title",
+    });
+    await waitFor(() => expect(warning).toBeVisible());
+    expect(
+      screen.queryByRole("button", { name: "打开" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("refreshes the inbox after opening a share that has become unavailable", async () => {
+    let invitation = shareInvitation({ status: "accepted", canRespond: false });
+    mocks.list.mockImplementation(async (box) =>
+      shareList(box === "received" ? [invitation] : []),
     );
+    mocks.open.mockImplementation(async () => {
+      invitation = shareInvitation({
+        status: "unavailable",
+        canRespond: false,
+        detail: "分享已失效：工程已删除",
+      });
+      throw new ApiError(invitation.detail, 403);
+    });
+    show(<InvitationCenter />);
+    fireEvent.click(screen.getByRole("button", { name: "分享通知" }));
+    fireEvent.click(await screen.findByRole("button", { name: "打开" }));
+    expect(await screen.findByText("已不可用")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "打开" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the sender both acceptance and rejection decisions", async () => {
