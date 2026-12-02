@@ -582,6 +582,53 @@ describe("通用计算界面", () => {
     await waitFor(() => expect(onSubmitted).toHaveBeenCalled());
     view.unmount();
   });
+
+  it("还原首屏以外的历史输入并禁止选择不可用数据", async () => {
+    const historical: ComputeTask = {
+      ...task,
+      inputs: [
+        { key: "table", resourceId: candidate.id, name: candidate.name },
+      ],
+    };
+    api.inputs.mockImplementation(async ({ resourceId }) => ({
+      items:
+        resourceId === candidate.id
+          ? [candidate]
+          : [
+              {
+                ...candidate,
+                id: 25,
+                name: "缺源数据",
+                unavailableReason: "源文件不存在",
+              },
+            ],
+      total: 1,
+    }));
+    render(
+      <AntApp>
+        <ComputeTaskForm
+          version={version}
+          initial={historical}
+          onClose={() => {}}
+          onSubmitted={() => {}}
+        />
+      </AntApp>,
+    );
+    expect(await screen.findByTitle(candidate.name)).toHaveTextContent(
+      candidate.name,
+    );
+    expect(api.inputs).toHaveBeenCalledWith(
+      { resourceId: candidate.id },
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    );
+    fireEvent.mouseDown(screen.getByLabelText("计算用表格"));
+    const unavailable = await screen.findByText("缺源数据（源文件不存在）", {
+      selector: ".ant-select-item-option-content",
+    });
+    expect(
+      unavailable.closest(".ant-select-item-option-disabled"),
+    ).toBeTruthy();
+  });
   it("切换项目后卸载未提交表单并重新读取数据范围", async () => {
     const view = show();
     await screen.findByText("管理员新增的表格算法");

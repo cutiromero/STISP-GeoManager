@@ -52,9 +52,9 @@ def list_candidate(resource: DataResource) -> dict:
     result = _candidate_record(resource)
     from .cube_inputs import is_native_cube, candidate_metadata as cube_metadata
 
-    if is_native_cube(resource):
-        return {**result, **cube_metadata(resource)}
     try:
+        if is_native_cube(resource):
+            return {**result, **cube_metadata(resource)}
         if resource.data_type == "raster":
             datasets = getattr(resource, "_compute_ready_rasters", None)
             dataset = datasets[0] if datasets else None
@@ -102,6 +102,13 @@ def list_candidate(resource: DataResource) -> dict:
             f"无法读取计算数据“{resource.name}”的字段或元数据，请检查源文件"
         ) from exc
     return result
+
+
+def selector_candidate(resource: DataResource) -> dict:
+    try:
+        return list_candidate(resource)
+    except ComputeError as error:
+        return {**_candidate_record(resource), "unavailableReason": str(error)}
 
 
 def _vector_candidate_schema(resource: DataResource) -> dict:

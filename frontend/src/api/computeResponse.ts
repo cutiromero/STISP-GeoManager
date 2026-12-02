@@ -110,6 +110,8 @@ export function assertCandidateList(
     responseField(item, "id", "number", path);
     for (const key of ["name", "kind"])
       responseField(item, key, "string", path);
+    if (item.unavailableReason !== undefined)
+      responseField(item, "unavailableReason", "string", path);
     for (const key of ["fields", "geometryTypes"])
       responseValues(item[key], "string", `${path}.${key}`);
   });

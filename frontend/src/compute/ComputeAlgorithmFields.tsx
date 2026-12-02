@@ -234,10 +234,16 @@ export default function ComputeAlgorithmFields({
                     .filter((candidate) => candidate.kind === input.kind)
                     .map((candidate) => ({
                       value: candidate.id,
-                      label: `${candidate.name}${candidate.bands ? ui(` / ${candidate.bands} 波段`, ` / ${candidate.bands} bands`) : ""}`,
+                      label: candidate.unavailableReason
+                        ? ui(
+                            `${candidate.name}（${candidate.unavailableReason}）`,
+                            `${candidate.name} (unavailable: ${candidate.unavailableReason})`,
+                          )
+                        : `${candidate.name}${candidate.bands ? ui(` / ${candidate.bands} 波段`, ` / ${candidate.bands} bands`) : ""}`,
                       disabled:
-                        input.minBands !== undefined &&
-                        candidate.bands < input.minBands,
+                        Boolean(candidate.unavailableReason) ||
+                        (input.minBands !== undefined &&
+                          candidate.bands < input.minBands),
                     }))}
                 />
               </Form.Item>

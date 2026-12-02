@@ -530,7 +530,7 @@ export default function WorkflowPanel({
       .then(([a, c]) => {
         if (disposed) return;
         setAlgorithms(a);
-        setCandidates(c);
+        setCandidates(c.filter((candidate) => !candidate.unavailableReason));
         setCatalogScope(projectId);
       })
       .catch((e) => {

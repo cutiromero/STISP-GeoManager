@@ -82,7 +82,9 @@ it("按任务展示图表，明确确认后登记主成果", async () => {
     name: "确认登记为正式成果",
   });
   expect(registered).toBe(false);
-  fireEvent.click(within(dialog).getByRole("button", { name: "正式登记" }));
+  const confirm = within(dialog).getByRole("button", { name: "正式登记" });
+  fireEvent.click(confirm);
+  fireEvent.click(confirm);
   await waitFor(() =>
     expect(screen.getByText("正式成果", { exact: true })).toBeVisible(),
   );
@@ -90,6 +92,11 @@ it("按任务展示图表，明确确认后登记主成果", async () => {
     "/api/ecology/monitoring/registration/",
     { method: "POST", body: { outputId: 500 } },
   );
+  expect(
+    vi
+      .mocked(requestJson)
+      .mock.calls.filter(([url]) => url.includes("/registration/")),
+  ).toHaveLength(1);
 });
 
 it("直接从截断提示进入独立计算任务查看完整成果", async () => {

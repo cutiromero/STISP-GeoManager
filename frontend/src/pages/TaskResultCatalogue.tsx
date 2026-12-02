@@ -10,7 +10,7 @@ import {
   Tag,
   Typography,
 } from "antd";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { requestJson } from "../api/client";
 import { downloadComputeFile } from "../api/compute";
@@ -37,6 +37,9 @@ export default function TaskResultCatalogue({
   const [selection, setSelection] = useState<CatalogueComputeResult>();
   const [publishing, setPublishing] = useState(false);
   const [failure, setFailure] = useState("");
+  const publicationInFlight = useRef(false);
+  const downloadInFlight = useRef(new Set<number>());
+  const [downloading, setDownloading] = useState<number[]>([]);
   const { message } = App.useApp();
   useEffect(() => {
     const controller = new AbortController();
@@ -62,8 +65,9 @@ export default function TaskResultCatalogue({
     return () => controller.abort();
   }, [page, groupId, projectId, refresh]);
   const publish = async () => {
-    if (!selection || publishing) return;
+    if (!selection || publicationInFlight.current) return;
     const scope = requestScope();
+    publicationInFlight.current = true;
     setPublishing(true);
     setFailure("");
     try {
@@ -82,7 +86,21 @@ export default function TaskResultCatalogue({
       if (!(reason instanceof Error && reason.name === "AbortError"))
         setFailure(reason instanceof Error ? reason.message : "登记未完成");
     } finally {
+      publicationInFlight.current = false;
       setPublishing(false);
+    }
+  };
+  const download = async (item: CatalogueComputeResult) => {
+    if (!item.downloadUrl || downloadInFlight.current.has(item.id)) return;
+    downloadInFlight.current.add(item.id);
+    setDownloading([...downloadInFlight.current]);
+    try {
+      await downloadComputeFile(item.downloadUrl, item.fileName);
+    } catch {
+      message.error("暂时无法下载成果");
+    } finally {
+      downloadInFlight.current.delete(item.id);
+      setDownloading([...downloadInFlight.current]);
     }
   };
   const taskUrl = (taskId: string) =>
@@ -96,9 +114,7 @@ export default function TaskResultCatalogue({
       <header>
         <div>
           <Typography.Title level={3}>任务成果</Typography.Title>
-          <p>
-            按业务流或独立计算任务归档；最新任务在前。正式登记不会改变原件或访问权限。
-          </p>
+          <p>按业务流或独立计算任务归档，最新任务在前。</p>
         </div>
         <Space>
           {groupId && (
@@ -187,14 +203,8 @@ export default function TaskResultCatalogue({
                             {item.downloadUrl && (
                               <Button
                                 size="small"
-                                onClick={() =>
-                                  void downloadComputeFile(
-                                    item.downloadUrl!,
-                                    item.fileName,
-                                  ).catch(() =>
-                                    message.error("暂时无法下载成果"),
-                                  )
-                                }
+                                loading={downloading.includes(item.id)}
+                                onClick={() => void download(item)}
                               >
                                 下载
                               </Button>
@@ -263,9 +273,7 @@ export default function TaskResultCatalogue({
         mask={{ closable: !publishing }}
       >
         <p>{selection?.name}</p>
-        <p>
-          大屏将按区域、实际观测期与登记顺序展示最新正式版本。原有成果和访问权限不变。
-        </p>
+        <p>大屏按区域和实际观测期展示最新登记的成果。</p>
         {failure && <Alert showIcon type="error" title={failure} />}
       </Modal>
     </section>

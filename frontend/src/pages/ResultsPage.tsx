@@ -109,7 +109,8 @@ export default function ResultsPage() {
   const [format, setFormat] = useState<string>();
   const [view, setView] = useState<ResultView>("cards");
   const [detail, setDetail] = useState<PublishedResult | null>(null);
-  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const downloadInFlight = useRef(new Set<string>());
+  const [downloadingKeys, setDownloadingKeys] = useState<string[]>([]);
   const canViewMapping = Boolean(user?.permissions.canViewMapCompositions);
   const canViewArtifactResults = Boolean(
     user?.permissions.canViewResultArtifacts,
@@ -226,8 +227,10 @@ export default function ResultsPage() {
   );
 
   async function downloadResult(result: PublishedResult) {
-    if (!resultCanDownload(result)) return;
-    setDownloadingKey(result.key);
+    if (!resultCanDownload(result) || downloadInFlight.current.has(result.key))
+      return;
+    downloadInFlight.current.add(result.key);
+    setDownloadingKeys([...downloadInFlight.current]);
     try {
       const response =
         result.kind === "mapping"
@@ -241,7 +244,8 @@ export default function ResultsPage() {
     } catch (error) {
       message.error(errorMessage(error, t("results.downloadFailed")));
     } finally {
-      setDownloadingKey((current) => (current === result.key ? null : current));
+      downloadInFlight.current.delete(result.key);
+      setDownloadingKeys([...downloadInFlight.current]);
     }
   }
 
@@ -351,7 +355,7 @@ export default function ResultsPage() {
                 <ResultCard
                   item={item}
                   key={item.key}
-                  downloading={downloadingKey === item.key}
+                  downloading={downloadingKeys.includes(item.key)}
                   onDetail={() => setDetail(item)}
                   onDownload={() => void downloadResult(item)}
                 />

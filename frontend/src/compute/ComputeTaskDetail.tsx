@@ -40,7 +40,8 @@ export function OutputTable({
   const { message } = App.useApp();
   const navigate = useNavigate();
   const [preview, setPreview] = useState<ComputePreview | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
+  const actions = useRef(new Set<string>());
+  const [busy, setBusy] = useState<string[]>([]);
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -58,15 +59,17 @@ export function OutputTable({
       })) ?? [],
     [preview],
   );
-  const perform = async (id: number, fn: () => Promise<unknown>) => {
-    setBusy(id);
+  const perform = async (action: string, fn: () => Promise<unknown>) => {
+    if (actions.current.has(action)) return;
+    actions.current.add(action);
+    setBusy([...actions.current]);
     try {
       await fn();
-      if (alive.current) onChanged();
     } catch (e) {
       if (alive.current && e instanceof Error) message.error(e.message);
     } finally {
-      if (alive.current) setBusy(null);
+      actions.current.delete(action);
+      if (alive.current) setBusy([...actions.current]);
     }
   };
   function importedDataUrl(output: ComputeOutput) {
@@ -132,6 +135,9 @@ export function OutputTable({
             key: "actions",
             render: (_, output) => {
               const importedUrl = importedDataUrl(output);
+              const previewAction = `preview-${output.id}`;
+              const downloadAction = `download-${output.id}`;
+              const importAction = `import-${output.id}`;
               return (
                 <Space wrap>
                   <ShareButton
@@ -143,9 +149,9 @@ export function OutputTable({
                   <Button
                     size="small"
                     disabled={output.expired}
-                    loading={busy === output.id}
+                    loading={busy.includes(previewAction)}
                     onClick={() =>
-                      perform(output.id, async () => {
+                      perform(previewAction, async () => {
                         const data = await computeApi.preview(output.id);
                         if (alive.current) setPreview(data);
                       })
@@ -156,8 +162,9 @@ export function OutputTable({
                   <Button
                     size="small"
                     disabled={output.expired || !permissions.download_outputs}
+                    loading={busy.includes(downloadAction)}
                     onClick={() =>
-                      perform(output.id, () =>
+                      perform(downloadAction, () =>
                         downloadComputeFile(
                           output.downloadUrl,
                           output.fileName,
@@ -182,11 +189,12 @@ export function OutputTable({
                         output.importStatus === "deleted" ||
                         ["queued", "running"].includes(output.importStatus)
                       }
-                      loading={busy === output.id}
+                      loading={busy.includes(importAction)}
                       onClick={() =>
-                        perform(output.id, () =>
-                          computeApi.importOutput(output.id),
-                        )
+                        perform(importAction, async () => {
+                          await computeApi.importOutput(output.id);
+                          if (alive.current) onChanged();
+                        })
                       }
                     >
                       {output.importStatus === "failed"

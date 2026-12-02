@@ -26,7 +26,7 @@ from .access import (
     task_access,
 )
 from apps.raster.models import RasterDataset
-from .data import list_candidate, preview
+from .data import list_candidate, preview, selector_candidate
 from .models import (
     AlgorithmCategory,
     AlgorithmResource,
@@ -415,7 +415,11 @@ def inputs(request):
             to_attr="_compute_ready_rasters",
         )
     )
-    return page(request, query, list_candidate)
+    return page(
+        request,
+        query,
+        list_candidate if request.GET.get("resourceId") else selector_candidate,
+    )
 
 
 @endpoint(["POST"])

@@ -231,7 +231,7 @@ AgentWorkflowStep.decision 为可空公开判断摘要，包含问题、发现�
 
 ## 地质工作流预设与输入校验（2026-10-21）
 
-`GET /api/compute/inputs/` 的候选新增 `fileFormat`；`fields`、`geometryTypes`、`crs`继续从实际入库文件读取。工作流资料列表按total读取全部候选，格式后缀只作提示，地质图与覆盖范围还需各自字段及面几何。
+`GET /api/compute/inputs/` 提供 `fileFormat`，从实际入库文件读取 `fields`、`geometryTypes`、`crs`。源文件无法读取时，列表保留候选及 `unavailableReason`，用于显示原因并禁用选择。按 `resourceId` 精确读取时直接返回问题。工作流资料列表按 `total` 读取全部候选并排除不可用项。地质图与覆盖范围还需校验各自字段及面几何。
 
 `GET /api/agent/research-demos/`仅对请求的当前项目条目返回可选`preset`，其中`inputs`按活动资源稳定code唯一匹配，`parameters`来自已发布算法参数默认值。其他项目保持导航摘要，不公开输入标识。预设缺失或重复时不随意选择旧版本。
 

@@ -12770,6 +12770,10 @@ export type ComputeCandidate = {
      */
     fileFormat?: string;
     /**
+     * 列表中没有可读源文件或元数据无法读取的候选；保留名称和分页位置，禁止选择用于计算。
+     */
+    unavailableReason?: string;
+    /**
      * 是否为原生Zarr时空容器，原始时间维不作为光谱波段。
      */
     nativeCube?: boolean;

@@ -247,6 +247,12 @@ def test_missing_source_has_readable_error_and_read_only_sqlite_is_not_created(
     with scope(env):
         resource, _, path = raster(env)
         path.unlink()
+    result = response(env)
+    assert result.status_code == 200, result.content
+    assert result.json()["total"] == 2
+    candidates = {item["id"]: item for item in result.json()["items"]}
+    assert "源文件不存在" in candidates[resource.id]["unavailableReason"]
+    assert "unavailableReason" not in candidates[env["resource"].id]
     result = response(env, f"resourceId={resource.id}")
     assert result.status_code == 400
     assert "源文件不存在" in result.json()["detail"]

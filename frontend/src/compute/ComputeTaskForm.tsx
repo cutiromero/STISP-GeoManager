@@ -43,6 +43,10 @@ export default function ComputeTaskForm({
   const [form] = Form.useForm();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [restoringInputs, setRestoringInputs] = useState(
+    Boolean(initial?.inputs.length),
+  );
+  const [unavailableInputs, setUnavailableInputs] = useState<string[]>([]);
   const [candidates, setCandidates] = useState<ComputeCandidate[]>([]);
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState("");
@@ -84,6 +88,58 @@ export default function ComputeTaskForm({
       live = false;
     };
   }, [resourceId, initial, version, form]);
+  useEffect(() => {
+    if (!initial?.inputs.length) return;
+    const controller = new AbortController();
+    const entries = initial.inputs.filter((entry) =>
+      version.manifest.inputs.some((input) => input.key === entry.key),
+    );
+    const ids = [
+      ...new Set(
+        entries.flatMap((entry) =>
+          typeof entry.resourceId === "number" ? [entry.resourceId] : [],
+        ),
+      ),
+    ];
+    void Promise.allSettled(
+      ids.map((id) =>
+        computeApi.inputs({ resourceId: id }, { signal: controller.signal }),
+      ),
+    ).then((responses) => {
+      if (controller.signal.aborted) return;
+      const available = new Map(
+        responses.flatMap((response) =>
+          response.status === "fulfilled"
+            ? response.value.items
+                .filter((item) => !item.unavailableReason)
+                .map((item) => [item.id, item] as const)
+            : [],
+        ),
+      );
+      const unavailable = [];
+      for (const entry of entries) {
+        if (
+          typeof entry.resourceId === "number" &&
+          available.has(entry.resourceId)
+        )
+          continue;
+        const inputKey = String(entry.key);
+        form.setFieldValue(["inputs", inputKey], undefined);
+        resetLinkedComputeParameters(form, version.manifest, {
+          inputs: { [inputKey]: 0 },
+        });
+        unavailable.push(String(entry.name ?? entry.key));
+      }
+      setUnavailableInputs(unavailable);
+      setCandidates((current) => [
+        ...new Map(
+          [...current, ...available.values()].map((item) => [item.id, item]),
+        ).values(),
+      ]);
+      setRestoringInputs(false);
+    });
+    return () => controller.abort();
+  }, [initial, version, form]);
   const values = Form.useWatch([], form) as ComputeFieldValues | undefined;
   useEffect(() => {
     let mounted = true;
@@ -116,7 +172,7 @@ export default function ComputeTaskForm({
     };
   }, [keyword, page, form]);
   const submit = async () => {
-    if (submitting.current) return;
+    if (submitting.current || restoringInputs) return;
     submitting.current = true;
     try {
       const fields = await form.validateFields();
@@ -158,6 +214,7 @@ export default function ComputeTaskForm({
       title={`${trial ? ui("算法试运行", "Trial run") : ui("新建计算任务", "New compute task")} / ${ui(version.manifest.name)} ${version.version}`}
       onCancel={onClose}
       onOk={submit}
+      okButtonProps={{ disabled: restoringInputs }}
       confirmLoading={busy}
       okText={ui("检查并提交", "Validate and submit")}
       cancelText={ui("取消", "Cancel")}
@@ -188,10 +245,22 @@ export default function ComputeTaskForm({
           style={{ marginBottom: 16 }}
         />
       )}
+      {unavailableInputs.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          title={ui(
+            "部分历史输入不可用，请重新选择",
+            "Some previous inputs are unavailable. Select them again.",
+          )}
+          description={unavailableInputs.join("、")}
+          style={{ marginBottom: 16 }}
+        />
+      )}
       <Form
         form={form}
         layout="vertical"
-        disabled={busy}
+        disabled={busy || restoringInputs}
         onValuesChange={(changed) =>
           resetLinkedComputeParameters(form, version.manifest, changed)
         }
@@ -222,7 +291,7 @@ export default function ComputeTaskForm({
           manifest={version.manifest}
           candidates={candidates}
           values={values}
-          loading={loading}
+          loading={loading || restoringInputs}
           searchControls={
             <>
               {version.manifest.inputs.length > 0 && (

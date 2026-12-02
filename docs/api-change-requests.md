@@ -1,5 +1,18 @@
 # API Change Requests
 
+## API-20261202-001 - 计算输入候选读取失败
+
+- Status: BackendReady
+- Owner: codex/xintao。
+- Endpoints: GET /api/compute/inputs/。
+- Change type: 可选响应字段。
+- OpenAPI change: 不可读取候选保留分页位置，并返回 `unavailableReason`。
+- Mock examples: 正常表格和缺失影像同页，正常表格可选择。
+- Frontend reason: 用户能查看问题原因并继续选择其他数据。
+- Backend implementation notes: 列表逐候选处理读取失败。精确资源查询和任务预检仍校验真实数据。
+- Verification: 缺源候选与可用资源同页，按 ID 读取缺源候选返回明确失败。
+- Result: 无法读取的数据不再阻断同页候选。
+
 ## API-20261130-002 - Hermes 工具回执与运行续接
 
 - Status: BackendReady
@@ -1068,6 +1081,7 @@ Status: BackendReady。本任务依次完成契约、后端、前端三个职责
 
 | ID | Status | Endpoint | Change Type | OpenAPI | Mock | Backend | Tests | Notes |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| API-20261202-001 | BackendReady | 计算输入目录 | 单条候选失败提示 | 可选 unavailableReason | 同页可用和不可用资源 | 保留分页和精确查询校验 | 候选、复制与预检 | 计算选择器 |
 | API-20261130-002 | BackendReady | Hermes 会话及运行 | 进展同步 | 会话模式及调用编号 | 转发调用与历史回放 | 原生调用及幂等恢复 | 运行与结果回归 | 新版智能体 |
 | API-20261129-001 | BackendReady | 工程创建与覆盖 | 快照资源引用 | 创建 403、图层组字段语义 | 复用原有快照对象 | 统一快照规范化与依赖校验 | 工程、分享、专题图、Agent 回归 | 支持旧快照 |
 | API-20261130-001 | BackendReady | 冰川监测编目 | 分区总览与视窗读取 | 编目与轮廓 | 真实 RGI 数据验收 | 按项目与资源鉴权 | 分区、筛选、跨日界线 | 大屏全球编目 |

@@ -508,8 +508,8 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
       </Typography.Paragraph>
       <Typography.Paragraph>
         {ui(
-          "2. 选择当前项目内有权访问的栅格、矢量或表格，填写参数后提交。关闭浏览器不影响已提交任务。",
-          "2. Select authorized raster, vector or table inputs and submit parameters. Closing the browser does not stop submitted tasks.",
+          "2. 选择当前项目内有权访问的栅格、矢量或表格，填写参数后提交。已提交的任务在后台运行。",
+          "2. Select authorized raster, vector, or table inputs and submit the parameters. Submitted tasks run in the background.",
         )}
       </Typography.Paragraph>
       <Typography.Paragraph>
@@ -526,8 +526,8 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
       </Typography.Paragraph>
       <Typography.Paragraph type="secondary">
         {ui(
-          "任务一次只属于一个项目。公开算法可处理私有数据，但不会把数据或结果公开给算法作者。空间查询仍仅针对已加载的矢量图层。",
-          "Each task belongs to one project. Public algorithms can process private inputs without sharing data or results with their authors. Spatial queries remain restricted to loaded vector layers.",
+          "公开算法可处理当前项目的数据。输入和成果按该项目的权限访问。",
+          "Public algorithms can process data in the current project. Project permissions govern access to inputs and outputs.",
         )}
       </Typography.Paragraph>
     </Space>
@@ -611,8 +611,8 @@ function ComputeWorkspace({ admin }: { admin: boolean }) {
                 />
                 <Typography.Paragraph>
                   {ui(
-                    "运行环境由部署配置固定；算法包在本机 Python 子进程中执行，不能通过平台接口访问数据库。",
-                    "The runtime is fixed by deployment configuration. Algorithm packages run in a local Python child process and cannot access the platform database through its APIs.",
+                    "计算环境和任务配额由部署配置管理。",
+                    "The deployment configuration sets the compute environment and task quotas.",
                   )}
                 </Typography.Paragraph>
                 <pre className="compute-manifest">
