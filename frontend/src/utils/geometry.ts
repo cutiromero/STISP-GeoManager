@@ -2,6 +2,7 @@ import { LngLatBounds, type Map as MapboxMap } from "mapbox-gl";
 import type {
   GeoJsonFeatureCollection,
   GeoJsonGeometry,
+  LoadedLayer,
   LoadedLayerGroup,
 } from "../types";
 
@@ -48,6 +49,10 @@ export function geometryFromBoundsText(value: unknown): GeoJsonGeometry | null {
   const numbers = String(value)
     .match(/-?\d+(?:\.\d+)?/g)
     ?.map(Number);
+  return rectangleFromBounds(numbers);
+}
+
+function rectangleFromBounds(numbers?: number[]): GeoJsonGeometry | null {
   if (!numbers || numbers.length < 4) {
     return null;
   }
@@ -69,6 +74,23 @@ export function geometryFromBoundsText(value: unknown): GeoJsonGeometry | null {
     return null;
   }
   return rectangleGeometry([minLng, minLat], [maxLng, maxLat]);
+}
+
+export function geometryForLoadedLayerExtent(
+  layer: LoadedLayer,
+): GeoJsonGeometry | null {
+  const catalogExtent =
+    geometryFromBoundsText(layer.metadata.空间范围) ??
+    geometryFromBoundsText(layer.sourceResource.spatialExtent);
+  if (catalogExtent) return catalogExtent;
+  const coordinates =
+    layer.layerType === "raster"
+      ? boundsFromImageCoordinates(layer.imageCoordinates ?? [])
+          ?.toArray()
+          .flat()
+      : (layer.vectorTiles?.bounds ??
+        combinedFeatureBounds([layer.geojson])?.toArray().flat());
+  return rectangleFromBounds(coordinates);
 }
 
 export function circleGeometry(

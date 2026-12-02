@@ -6,6 +6,10 @@ import { page } from "vitest/browser";
 import { cloneDefaultVectorSymbolization } from "../symbolization";
 import { workspacePanelTheme } from "../theme";
 import type { DataResource, LoadedVectorLayer } from "../types";
+import {
+  geometryForLoadedLayerExtent,
+  rectangleGeometry,
+} from "../utils/geometry";
 import SpatialQueryWorkbench from "./SpatialQueryWorkbench";
 import "../styles.css";
 
@@ -41,6 +45,20 @@ const layer: LoadedVectorLayer = {
   symbolization: cloneDefaultVectorSymbolization(),
   fields: [],
 };
+
+it("uses the loaded geometry for the extent when the catalogue has no bounds", () => {
+  const geometry = rectangleGeometry([80, 40], [81, 41]);
+  expect(
+    geometryForLoadedLayerExtent({
+      ...layer,
+      metadata: { 空间范围: "" },
+      geojson: {
+        type: "FeatureCollection",
+        features: [{ type: "Feature", properties: {}, geometry }],
+      },
+    }),
+  ).toEqual(geometry);
+});
 
 function props(): ComponentProps<typeof SpatialQueryWorkbench> {
   return {

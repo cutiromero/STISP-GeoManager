@@ -117,7 +117,7 @@ import {
   boundsFromImageCoordinates,
   combinedFeatureBounds,
   fitGeojsonBounds,
-  geometryFromBoundsText,
+  geometryForLoadedLayerExtent,
   rectangleGeometry,
   sourceIdFor,
 } from "../utils/geometry";
@@ -125,10 +125,7 @@ import {
   createRasterLayerGroup,
   createVectorLayerGroup,
 } from "../utils/layerFactory";
-import {
-  isGeographicResource,
-  resourceSpatialExtent,
-} from "../utils/resources";
+import { isGeographicResource } from "../utils/resources";
 import { isAbortError } from "../utils/rasterRenderTasks";
 import { resourceLayerKey } from "../utils/uniqueLoadedLayers";
 import { showGeojsonWarnings } from "../workspace/workspaceNotifications";
@@ -1117,6 +1114,11 @@ function MapWorkspace() {
   }, [allLayers, spatialTargetLayerId]);
 
   const rangeSourceLayer = spatialTargetLayer ?? selectedLayer;
+  const selectedLayerRange = useMemo(
+    () =>
+      rangeSourceLayer ? geometryForLoadedLayerExtent(rangeSourceLayer) : null,
+    [rangeSourceLayer],
+  );
 
   useEffect(() => {
     if (!selectedLayerId) {
@@ -1346,7 +1348,7 @@ function MapWorkspace() {
       if (!visibleLayerExtentIds.has(layer.id)) {
         return [];
       }
-      const geometry = layerExtentGeometryFor(layer);
+      const geometry = geometryForLoadedLayerExtent(layer);
       return geometry ? [{ layer, geometry }] : [];
     });
   }, [allLayers, visibleLayerExtentIds]);
@@ -1357,12 +1359,6 @@ function MapWorkspace() {
   );
 
   const sharedSpatialGeometry = spatialFilter?.geometry ?? null;
-
-  function layerExtentGeometryFor(layer: LoadedLayer) {
-    return geometryFromBoundsText(
-      layer.metadata.空间范围 ?? resourceSpatialExtent(layer.sourceResource),
-    );
-  }
 
   const loadResources = useCallback(
     async (filters: ResourceFilters) => {
@@ -2273,8 +2269,7 @@ function MapWorkspace() {
       );
       return;
     }
-    const geometry = layerExtentGeometryFor(rangeSourceLayer);
-    if (!geometry) {
+    if (!selectedLayerRange) {
       message.warning(
         english
           ? "The current layer has no usable spatial extent"
@@ -2282,7 +2277,7 @@ function MapWorkspace() {
       );
       return;
     }
-    updateSpatialFilter({ mode: "rectangle", geometry });
+    updateSpatialFilter({ mode: "rectangle", geometry: selectedLayerRange });
   }
 
   function handleClearSpatialFilter() {
@@ -3525,10 +3520,7 @@ function MapWorkspace() {
                   canExportData={permissions.canExportData}
                   exportTileZoomRange={exportTileZoomRange}
                   canUseCurrentViewRange={Boolean(currentMapView)}
-                  canUseSelectedLayerRange={Boolean(
-                    rangeSourceLayer &&
-                    layerExtentGeometryFor(rangeSourceLayer),
-                  )}
+                  canUseSelectedLayerRange={Boolean(selectedLayerRange)}
                   loadingResourceProfile={loadingSpatialTargetProfile}
                   onSelectTargetResource={handleSelectSpatialTargetResource}
                   onSelectTargetLayer={handleSelectSpatialTargetLayer}
