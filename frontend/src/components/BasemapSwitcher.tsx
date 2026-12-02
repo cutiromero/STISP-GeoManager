@@ -5,6 +5,7 @@ import {
   WarningOutlined,
 } from "@ant-design/icons";
 import { Button, Popover } from "antd";
+import { type KeyboardEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   BasemapDefinition,
@@ -32,6 +33,8 @@ export default function BasemapSwitcher({
   className,
 }: BasemapSwitcherProps) {
   const { t } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const trigger = useRef<HTMLButtonElement | HTMLAnchorElement>(null);
   const selectableBasemaps = basemaps.filter((basemap) => basemap.selectable);
   const activeBasemap = basemaps.find((basemap) => basemap.id === activeId);
   const triggerLabel = switching
@@ -39,11 +42,19 @@ export default function BasemapSwitcher({
     : t("map.switchCurrentBasemap", {
         name: activeBasemap?.label ?? t("map.unknownBasemap"),
       });
+  function closeOnEscape(event: KeyboardEvent<HTMLElement>) {
+    if (!open || event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopPropagation();
+    setOpen(false);
+    trigger.current?.focus();
+  }
   const content = (
     <div
       className="basemap-switcher-panel"
       role="dialog"
       aria-label={t("map.selectBasemap")}
+      onKeyDown={closeOnEscape}
     >
       <div className="basemap-switcher-heading">
         <div>
@@ -135,8 +146,15 @@ export default function BasemapSwitcher({
       className={["basemap-switcher", className].filter(Boolean).join(" ")}
       title={disabled ? disabledReason : triggerLabel}
     >
-      <Popover content={content} placement="topLeft" trigger="click">
+      <Popover
+        content={content}
+        open={open}
+        onOpenChange={setOpen}
+        placement="topLeft"
+        trigger="click"
+      >
         <Button
+          ref={trigger}
           className="basemap-switcher-trigger"
           icon={switching ? <LoadingOutlined spin /> : <GlobalOutlined />}
           disabled={disabled || switching}
@@ -149,6 +167,9 @@ export default function BasemapSwitcher({
               : triggerLabel
           }
           aria-busy={switching}
+          aria-expanded={open}
+          aria-haspopup="dialog"
+          onKeyDown={closeOnEscape}
         />
       </Popover>
     </span>

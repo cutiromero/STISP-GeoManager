@@ -335,7 +335,8 @@ export default function LayerPanel() {
   }
 
   async function submitSaveWorkspace() {
-    const values = await saveForm.validateFields();
+    const values = await saveForm.validateFields().catch(() => undefined);
+    if (!values) return;
     const targetScene =
       saveMode === "update"
         ? saveTargetScenes.find((scene) => scene.id === values.targetId)
@@ -358,6 +359,8 @@ export default function LayerPanel() {
           : values,
       );
       setSaveOpen(false);
+    } catch {
+      // The workspace save reports the failure and the form stays available.
     } finally {
       setSavingWorkspace(false);
     }

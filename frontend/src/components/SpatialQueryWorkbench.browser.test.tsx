@@ -152,6 +152,34 @@ describe("spatial query loaded targets", () => {
     fireEvent.click(screen.getByRole("button", { name: /执行查询/ }));
     expect(input.onRunSpatialQuery).not.toHaveBeenCalled();
   });
+
+  it("distinguishes clearing the range from removing temporary query results", () => {
+    const input = props();
+    input.spatialQueryResult = {
+      id: "search",
+      target: "selectedResource",
+      targetName: resource.name,
+      resourceName: resource.name,
+      rangeMode: "rectangle",
+      totalCount: 1,
+      returnedCount: 1,
+      limit: 100,
+      limitExceeded: false,
+      bounds: [],
+      elapsedMs: 12,
+      warningCount: 0,
+    };
+    render(
+      <AntApp>
+        <SpatialQueryWorkbench {...input} />
+      </AntApp>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /清空结果$/ }));
+    expect(input.onClearSpatialResult).toHaveBeenCalledOnce();
+    expect(input.onClearSpatialFilter).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: /清空范围$/ }));
+    expect(input.onClearSpatialFilter).toHaveBeenCalledOnce();
+  });
 });
 
 describe("spatial query responsive layout", () => {

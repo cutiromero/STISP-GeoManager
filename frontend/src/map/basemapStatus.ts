@@ -62,7 +62,7 @@ const englishBasemapPresentation: Record<string, [string, string]> = {
   ],
   平台连接异常: [
     "Platform connection issue",
-    "The platform health endpoint did not respond. The issue is between the browser and platform, and does not necessarily indicate a map UI defect.",
+    "The platform did not respond. Check again or contact your administrator.",
   ],
   网络可能不稳定: [
     "Network may be unstable",
@@ -70,11 +70,11 @@ const englishBasemapPresentation: Record<string, [string, string]> = {
   ],
   底图服务异常: [
     "Basemap service issue",
-    "The platform is reachable, but the basemap style or tiles failed to load. The external basemap service is the likely source.",
+    "The basemap failed to load. Check again or switch basemaps.",
   ],
   底图局部波动: [
     "Partial basemap instability",
-    "A small number of Tianditu tiles still failed after retrying, below the threshold for switching the entire basemap.",
+    "Some Tianditu tiles did not load. Check again or switch basemaps.",
   ],
   网络连接较慢: [
     "Slow network connection",
@@ -232,8 +232,7 @@ export function classifyBasemapStatus(
       kind: "platform",
       tone: "error",
       label: "平台连接异常",
-      summary:
-        "平台健康接口未响应，问题发生在浏览器到平台这一段，不等同于地图前端 Bug。",
+      summary: "平台暂未响应。请重新检测或联系平台管理员。",
     };
   }
 
@@ -254,8 +253,7 @@ export function classifyBasemapStatus(
       kind: "service",
       tone: "error",
       label: "底图服务异常",
-      summary:
-        "平台接口可以访问，但底图样式或瓦片加载失败，问题更可能来自外部底图服务。",
+      summary: "底图加载失败。请重新检测或切换底图。",
     };
   }
 
@@ -267,8 +265,7 @@ export function classifyBasemapStatus(
       kind: "service",
       tone: "warning",
       label: "底图局部波动",
-      summary:
-        "少量天地图瓦片在重试后仍未加载，当前失败比例尚未达到整套底图回退阈值。",
+      summary: "部分天地图瓦片未加载。请重新检测或切换底图。",
     };
   }
 

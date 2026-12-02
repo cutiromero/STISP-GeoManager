@@ -58,6 +58,19 @@ async function openSwitcher() {
 }
 
 describe("BasemapSwitcher", () => {
+  it("closes with Escape and restores focus to the map toolbar", async () => {
+    render(switcherView());
+    const dialog = await openSwitcher();
+    const trigger = screen.getByRole("button", { name: /切换底图，当前为/ });
+    const option = within(dialog).getAllByRole("button")[1]!;
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    option.focus();
+    fireEvent.keyDown(option, { key: "Escape" });
+    await waitFor(() => expect(dialog).not.toBeVisible());
+    expect(trigger).toHaveFocus();
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+  });
+
   it("shows only the four selectable local previews and marks the active item", async () => {
     render(switcherView());
 

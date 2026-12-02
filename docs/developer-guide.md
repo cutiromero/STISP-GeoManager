@@ -1381,6 +1381,8 @@ print(f"GeoJSON: {result['geojson']}")
 
 业务库资源使用 `/api/catalog/resources/{resourceId}/query/`，`QueryResponse.resourceId` 固定为数值型资源 ID。响应中的 `limitExceeded` 表示命中数量超过返回上限，`bounds` 是本次返回有效要素的 WGS84 边界，`elapsedMs` 是后端查询耗时，前端空间查询工作台可用这些字段展示真实命中摘要、截断状态和定位范围。生产示例的查询硬上限为 5,000 条；空间候选在服务端分块过滤，单个 Web 进程同时只执行一个重型查询。繁忙时接口返回 503 和 `Retry-After`，客户端应按该响应头退避，不能立即并发重试；查询 JSON 超过 1 MiB 返回 413。
 
+更换或清空空间查询范围会清空临时结果，并使此前查询的迟到响应失效。调整范围后重新执行查询即可查看与导出新结果。已加载到图层树的结果可继续作为图层使用。
+
 #### Step 3: 处理查询结果
 
 查询结果为标准的 GeoJSON FeatureCollection 格式，可直接用于 Mapbox GL JS 等地图库。

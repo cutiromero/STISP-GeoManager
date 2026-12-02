@@ -416,8 +416,8 @@ export default function WorkspaceScenePanel({
           <ProjectNotice />
           <div className="workspace-scene-fixed-access">
             {english
-              ? "Private to its owner by default. Recipients can read it after accepting an invitation; superadministrators retain management access."
-              : "工程默认仅创建者可见。通过分享邀请并被接受后，对方才能只读加载；超级管理员保留管理权限。"}
+              ? "Workspaces are private by default. Recipients have read-only access after accepting an invitation. Superadministrators can manage workspaces."
+              : "工程默认私有。接受邀请后可只读查看。超级管理员可管理工程。"}
           </div>
         </Form>
       </Modal>

@@ -113,11 +113,6 @@ export default function BasemapStatusIndicator({
         >
           {english ? "Check again" : "重新检测"}
         </Button>
-        <span>
-          {english
-            ? "Live browser-side diagnostics for quick troubleshooting only"
-            : "浏览器端实时判断，仅用于快速排查"}
-        </span>
       </div>
     </div>
   );

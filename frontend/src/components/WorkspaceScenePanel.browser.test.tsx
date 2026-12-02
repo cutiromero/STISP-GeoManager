@@ -196,7 +196,7 @@ describe("WorkspaceScenePanel", () => {
     ).toBe("rgb(226, 237, 245)");
     expect(
       screen.getByText(
-        "工程默认仅创建者可见。通过分享邀请并被接受后，对方才能只读加载；超级管理员保留管理权限。",
+        "工程默认私有。接受邀请后可只读查看。超级管理员可管理工程。",
       ),
     ).toBeInTheDocument();
     expect(screen.queryByText("超级管理员")).not.toBeInTheDocument();

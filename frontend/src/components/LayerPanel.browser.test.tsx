@@ -30,6 +30,47 @@ import LayerPanel from "./LayerPanel";
 afterEach(() => vi.restoreAllMocks());
 
 describe("LayerPanel", () => {
+  it("keeps the save form usable after a missing name and a failed write", async () => {
+    const context = makeContext(
+      [makeGroup("test", [makeLayer("points", "样点")])],
+      vi.fn(),
+    );
+    context.canCreateWorkspaces = true;
+    const saveWorkspace = vi.mocked(context.saveWorkspace);
+    saveWorkspace.mockRejectedValueOnce(new Error("暂时无法保存"));
+    vi.spyOn(api, "workspaces").mockResolvedValue({
+      items: [],
+      total: 0,
+      limit: 100,
+      offset: 0,
+      availableAccessGroups: [],
+    });
+    render(
+      <AntdApp>
+        <LayerContext.Provider value={context}>
+          <LayerPanel />
+        </LayerContext.Provider>
+      </AntdApp>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "保存为工程" }));
+    const dialog = await screen.findByRole("dialog", { name: "保存为工程" });
+    const save = within(dialog).getByRole("button", { name: /^保\s*存$/ });
+    fireEvent.click(save);
+    await waitFor(() =>
+      expect(within(dialog).getByText("请输入名称")).toBeVisible(),
+    );
+    expect(saveWorkspace).not.toHaveBeenCalled();
+    const name = within(dialog).getByRole("textbox", { name: "工程名称" });
+    fireEvent.change(name, { target: { value: "样点核对" } });
+    fireEvent.click(save);
+    await waitFor(() => expect(saveWorkspace).toHaveBeenCalledOnce());
+    expect(name).toHaveValue("样点核对");
+    await waitFor(() => expect(save).not.toHaveClass("ant-btn-loading"));
+    fireEvent.click(save);
+    await waitFor(() => expect(saveWorkspace).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(dialog).not.toBeVisible());
+  });
+
   it("expands a layer row and exposes the same commands by right-click or more", async () => {
     const layer = makeLayer("points", "调查样点");
     const context = makeContext([makeGroup("survey", [layer])], vi.fn());

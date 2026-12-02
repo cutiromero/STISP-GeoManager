@@ -855,6 +855,21 @@ function MapWorkspace() {
   const resourceProfileRequestSequenceRef = useRef(0);
   const spatialProfileRequestSequenceRef = useRef(0);
   const spatialQuerySequenceRef = useRef(0);
+  const clearSpatialQueryState = useCallback(() => {
+    spatialQuerySequenceRef.current += 1;
+    setSpatialQuerying(false);
+    setSpatialQueryData(null);
+    setSpatialQueryContext(null);
+    setSpatialQueryResult(null);
+  }, []);
+  const updateSpatialFilter = useCallback(
+    (filter: SpatialFilter | null) => {
+      clearSpatialQueryState();
+      setSpatialFilter(filter);
+      setActiveDraw(null);
+    },
+    [clearSpatialQueryState],
+  );
   const latestResourceFiltersRef = useRef<ResourceFilters>({});
   const loadedSceneIdRef = useRef<number | null>(null);
   const loadedCompositionIdRef = useRef<number | null>(null);
@@ -1052,6 +1067,7 @@ function MapWorkspace() {
     if (resourceRemoved || layerRemoved) clearSpatialQueryState();
   }, [
     allLayers,
+    clearSpatialQueryState,
     spatialQueryResources,
     spatialTargetResource,
     spatialTargetLayerId,
@@ -1516,10 +1532,9 @@ function MapWorkspace() {
 
   const handleDrawComplete = useCallback(
     (mode: NonNullable<DrawMode>, geometry: GeoJsonGeometry) => {
-      setSpatialFilter({ mode, geometry });
-      setActiveDraw(null);
+      updateSpatialFilter({ mode, geometry });
     },
-    [],
+    [updateSpatialFilter],
   );
 
   const setQueryDrawMode = useCallback(
@@ -2243,11 +2258,10 @@ function MapWorkspace() {
       );
       return;
     }
-    setSpatialFilter({
+    updateSpatialFilter({
       mode: "rectangle",
       geometry: rectangleGeometry([west, south], [east, north]),
     });
-    setActiveDraw(null);
   }
 
   function handleUseSelectedLayerRange() {
@@ -2268,18 +2282,15 @@ function MapWorkspace() {
       );
       return;
     }
-    setSpatialFilter({ mode: "rectangle", geometry });
-    setActiveDraw(null);
+    updateSpatialFilter({ mode: "rectangle", geometry });
   }
 
   function handleClearSpatialFilter() {
-    setSpatialFilter(null);
-    setActiveDraw(null);
+    updateSpatialFilter(null);
   }
 
   function handleImportSpatialFilter(filter: SpatialFilter) {
-    setSpatialFilter(filter);
-    setActiveDraw(null);
+    updateSpatialFilter(filter);
     void locateImportedSpatialFilter(filter.geometry);
   }
 
@@ -2301,14 +2312,6 @@ function MapWorkspace() {
           : "空间范围已导入，但地图定位失败",
       );
     }
-  }
-
-  function clearSpatialQueryState() {
-    spatialQuerySequenceRef.current += 1;
-    setSpatialQuerying(false);
-    setSpatialQueryData(null);
-    setSpatialQueryContext(null);
-    setSpatialQueryResult(null);
   }
 
   async function handleSelectSpatialTargetResource(resourceId: number | null) {
@@ -2688,12 +2691,6 @@ function MapWorkspace() {
     ).catch(() => undefined);
   }
 
-  function handleClearSpatialResult() {
-    setSpatialQueryData(null);
-    setSpatialQueryContext(null);
-    setSpatialQueryResult(null);
-  }
-
   useEffect(() => {
     const sceneIdText = searchParams.get("sceneId")?.trim();
     if (!sceneIdText) {
@@ -2812,7 +2809,7 @@ function MapWorkspace() {
     canUseCustomSymbolization: permissions.canUseCustomSymbolization,
     canExportData: permissions.canExportData,
     exportClipGeometry: sharedSpatialGeometry,
-    clearExportClipGeometry: () => setSpatialFilter(null),
+    clearExportClipGeometry: handleClearSpatialFilter,
     exportLayers,
     workspaceScenes,
     workspaceAccessGroups,
@@ -3545,7 +3542,7 @@ function MapWorkspace() {
                   onLocateSpatialResult={handleLocateSpatialResult}
                   onOpenSpatialResultTable={handleOpenSpatialResultTable}
                   onExportSpatialResult={handleExportSpatialResult}
-                  onClearSpatialResult={handleClearSpatialResult}
+                  onClearSpatialResult={clearSpatialQueryState}
                   onExportMapPng={exportCurrentMapPng}
                 />
               )}

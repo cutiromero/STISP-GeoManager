@@ -126,7 +126,7 @@ export default function MultiElementTourCard({
       </div>
       <p className="multi-tour-interpretation">{labels.note}</p>
       {partition && p.actual_geometry_unavailable === true && (
-        <p role="status">实际变更轮廓暂不可用；地图未标为实际改类范围。</p>
+        <p role="status">实际变更轮廓暂不可用。</p>
       )}
       <details className="multi-tour-evidence">
         <summary>展开知识来源、实际测量与任务依据</summary>

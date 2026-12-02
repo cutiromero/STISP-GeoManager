@@ -563,7 +563,7 @@ function ResultSection({
           disabled={!result}
           onClick={onClearSpatialResult}
         >
-          {i18n.t("common.clear")}
+          {i18n.t("spatial.clearResult")}
         </Button>
       </div>
     </section>
@@ -737,7 +737,7 @@ function DrawingPanel({
           disabled={!currentGeometry}
           onClick={onClearSpatialFilter}
         >
-          {i18n.t("common.clear")}
+          {i18n.t("spatial.clearRange")}
         </Button>
       </div>
     </div>
