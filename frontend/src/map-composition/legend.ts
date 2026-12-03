@@ -1,5 +1,6 @@
 import type { LoadedLayerGroup } from "../types";
 import { isGraduatedRenderer, isUniqueValueRenderer } from "../symbolization";
+import type { MapCompositionLayout } from "./layoutTypes";
 
 export interface CompositionLegendItem {
   id: string;
@@ -21,7 +22,7 @@ export function compositionLegendItems(
           for (const entry of layer.symbolization.uniqueValues) {
             items.push({
               id: `${layer.id}-raster-${entry.value}`,
-              label: `${layer.name} / ${entry.label || entry.value}`,
+              label: entry.label || String(entry.value),
               color: entry.color,
               shape: "raster",
             });
@@ -41,7 +42,7 @@ export function compositionLegendItems(
         for (const entry of renderer.classes.filter((item) => item.visible)) {
           items.push({
             id: `${layer.id}-${entry.id}`,
-            label: `${layer.name} / ${entry.label}`,
+            label: entry.label || layer.name,
             color: entry.color,
             shape: geometryShape(layer.geometryType),
           });
@@ -52,7 +53,7 @@ export function compositionLegendItems(
         for (const entry of renderer.classes.filter((item) => item.visible)) {
           items.push({
             id: `${layer.id}-${entry.id}`,
-            label: `${layer.name} / ${entry.label}`,
+            label: entry.label || layer.name,
             color: entry.color,
             shape: geometryShape(layer.geometryType),
           });
@@ -67,7 +68,40 @@ export function compositionLegendItems(
       });
     }
   }
-  return items.slice(0, 40);
+  return items;
+}
+
+export function resizeCompositionLegend(
+  layout: MapCompositionLayout,
+  dx: number,
+  dy: number,
+): MapCompositionLayout {
+  const legend = layout.legend;
+  const { xMm, yMm, widthMm, heightMm } = legend;
+  const horizontal = dx / widthMm;
+  const vertical = dy / heightMm;
+  const delta =
+    Math.abs(horizontal) >= Math.abs(vertical) ? horizontal : vertical;
+  const maximum = Math.min(
+    (layout.page.widthMm - xMm) / widthMm,
+    (layout.page.heightMm - yMm) / heightMm,
+    100 / legend.scale,
+  );
+  const minimum = Math.min(
+    maximum,
+    Math.max(2 / widthMm, 2 / heightMm, 0.001 / legend.scale),
+  );
+  const factor = Math.min(maximum, Math.max(minimum, 1 + delta));
+  if (factor === 1) return layout;
+  return {
+    ...layout,
+    legend: {
+      ...legend,
+      widthMm: Math.min(layout.page.widthMm - xMm, widthMm * factor),
+      heightMm: Math.min(layout.page.heightMm - yMm, heightMm * factor),
+      scale: legend.scale * factor,
+    },
+  };
 }
 
 function singleLayerColor(layer: LoadedLayerGroup["children"][number]): string {

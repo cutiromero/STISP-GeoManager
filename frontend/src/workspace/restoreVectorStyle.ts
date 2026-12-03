@@ -1,5 +1,20 @@
 import { defaultUniqueValueClass } from "../symbolization";
-import type { VectorSymbolization } from "../symbolization";
+import type {
+  UniqueValueSymbolClass,
+  VectorSymbolization,
+} from "../symbolization";
+
+function restoreUniqueClass(
+  item: Partial<UniqueValueSymbolClass> & { value?: unknown },
+): UniqueValueSymbolClass {
+  const { value, ...style } = item;
+  const values =
+    style.values ??
+    (typeof value === "string" || typeof value === "number"
+      ? [String(value)]
+      : defaultUniqueValueClass.values);
+  return { ...defaultUniqueValueClass, ...style, values };
+}
 
 /** Agent maps may save a concise style; ordinary complete snapshots stay intact. */
 export function restoreVectorStyle(
@@ -10,14 +25,8 @@ export function restoreVectorStyle(
     saved.renderer?.type === "uniqueValue"
       ? {
           ...saved.renderer,
-          classes: saved.renderer.classes.map((item) => ({
-            ...defaultUniqueValueClass,
-            ...item,
-          })),
-          defaultClass: {
-            ...defaultUniqueValueClass,
-            ...saved.renderer.defaultClass,
-          },
+          classes: saved.renderer.classes.map(restoreUniqueClass),
+          defaultClass: restoreUniqueClass(saved.renderer.defaultClass ?? {}),
         }
       : (saved.renderer ?? base.renderer);
   return {

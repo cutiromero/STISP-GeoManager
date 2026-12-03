@@ -70,44 +70,134 @@ export function drawLegend(
   items: CompositionLegendItem[],
   pxPerMm: number,
 ) {
-  if (!layout.legend.enabled) return;
-  const box = pixelBox(layout.legend, pxPerMm);
-  context.save();
-  context.fillStyle = layout.legend.backgroundColor;
-  context.fillRect(box.x, box.y, box.width, box.height);
-  context.strokeStyle = layout.legend.borderColor;
-  context.lineWidth = Math.max(1, pxPerMm * 0.25);
-  context.strokeRect(box.x, box.y, box.width, box.height);
-  const padding = 3 * pxPerMm;
-  const titleSize = pointsToPixels(layout.legend.fontSizePt + 2, pxPerMm);
-  context.fillStyle = "#172a2d";
-  context.font = `600 ${titleSize}px "Microsoft YaHei", sans-serif`;
-  context.textBaseline = "top";
-  context.fillText(layout.legend.title, box.x + padding, box.y + padding);
-  const columns = Math.max(1, layout.legend.columns);
-  const columnWidth = (box.width - padding * 2) / columns;
-  const fontSize = pointsToPixels(layout.legend.fontSizePt, pxPerMm);
-  const rowHeight = Math.max(fontSize * 1.45, 5 * pxPerMm);
-  const startY = box.y + padding + titleSize * 1.45;
-  const rows = Math.max(
+  const legend = layout.legend;
+  if (!legend.enabled) return;
+  const box = pixelBox(legend, pxPerMm);
+  const unitsPerMm = 10;
+  const pixelsPerUnit = (pxPerMm * legend.scale) / unitsPerMm;
+  const width = box.width / pixelsPerUnit;
+  const height = box.height / pixelsPerUnit;
+  const padding = Math.min(3 * unitsPerMm, width / 10, height / 10);
+  const innerWidth = width - padding * 2;
+  const fontSize = pointsToPixels(legend.fontSizePt, unitsPerMm);
+  const titleSize = pointsToPixels(legend.fontSizePt + 2, unitsPerMm);
+  const title = legend.title.trim();
+  const titleSpace = title ? titleSize * 1.6 : 0;
+  const lineHeight = fontSize * 1.3;
+  const gap = legend.itemGapMm * unitsPerMm;
+  const gutter = Math.min(3 * unitsPerMm, innerWidth / (legend.columns * 4));
+  const columnWidth =
+    (innerWidth - gutter * (legend.columns - 1)) / legend.columns;
+  const entriesPerColumn = Math.max(
     1,
-    Math.floor((box.height - (startY - box.y) - padding) / rowHeight),
+    Math.ceil(items.length / legend.columns),
   );
-  context.font = `${fontSize}px "Microsoft YaHei", sans-serif`;
-  for (const [index, item] of items.slice(0, rows * columns).entries()) {
-    const column = Math.floor(index / rows);
-    const row = index % rows;
-    const x = box.x + padding + column * columnWidth;
-    const y = startY + row * rowHeight;
-    drawLegendSymbol(context, item, x, y + rowHeight * 0.15, rowHeight * 0.65);
-    context.fillStyle = "#273b3f";
+  const symbolSize = Math.min(lineHeight * 0.76, columnWidth * 0.22);
+  const labelX = symbolSize + Math.min(1.3 * unitsPerMm, columnWidth * 0.1);
+  const labelWidth = columnWidth - labelX;
+  const entryFont = `${fontSize}px "Microsoft YaHei", sans-serif`;
+
+  context.save();
+  context.translate(box.x, box.y);
+  context.scale(pixelsPerUnit, pixelsPerUnit);
+  context.fillStyle = legend.backgroundColor;
+  context.fillRect(0, 0, width, height);
+  context.strokeStyle = legend.borderColor;
+  context.lineWidth = unitsPerMm * 0.25;
+  context.strokeRect(0, 0, width, height);
+  context.beginPath();
+  context.rect(0, 0, width, height);
+  context.clip();
+  context.textAlign = "left";
+  context.textBaseline = "top";
+
+  context.font = entryFont;
+  const columns = Array.from({ length: legend.columns }, (_, index) => {
+    const offset = index * entriesPerColumn;
+    return items.slice(offset, offset + entriesPerColumn).map((item) => ({
+      item,
+      lines: legend.wrapLabels
+        ? wrapLegendLabel(context, item.label, labelWidth)
+        : [truncateText(context, item.label, labelWidth)],
+    }));
+  });
+  const contentHeight =
+    titleSpace +
+    Math.max(
+      0,
+      ...columns.map(
+        (column) =>
+          column.reduce(
+            (sum, { lines }) => sum + lines.length * lineHeight + gap,
+            0,
+          ) - gap,
+      ),
+    );
+  const fit =
+    contentHeight > 0 ? Math.min(1, (height - padding * 2) / contentHeight) : 1;
+  if (title) {
+    context.fillStyle = "#172a2d";
+    context.font = `600 ${titleSize * fit}px "Microsoft YaHei", sans-serif`;
     context.fillText(
-      truncateText(context, item.label, columnWidth - rowHeight - pxPerMm),
-      x + rowHeight,
-      y,
+      truncateText(context, title, innerWidth),
+      padding,
+      padding,
     );
   }
+  context.font = `${fontSize * fit}px "Microsoft YaHei", sans-serif`;
+  for (const [index, column] of columns.entries()) {
+    const x = padding + index * (columnWidth + gutter);
+    let y = padding + titleSpace * fit;
+    for (const { item, lines } of column) {
+      drawLegendSymbol(
+        context,
+        item,
+        x,
+        y + (lineHeight - symbolSize) * 0.5 * fit,
+        symbolSize * fit,
+      );
+      context.fillStyle = "#273b3f";
+      for (const line of lines) {
+        context.fillText(line, x + labelX * fit, y, labelWidth);
+        y += lineHeight * fit;
+      }
+      y += gap * fit;
+    }
+  }
   context.restore();
+}
+
+function wrapLegendLabel(
+  context: CanvasRenderingContext2D,
+  label: string,
+  width: number,
+) {
+  const tokens =
+    label.match(/[A-Za-z0-9]+(?:[._–/-][A-Za-z0-9]+)*|[^\S\n]+|[\s\S]/gu) ?? [];
+  const lines: string[] = [];
+  let line = "";
+  function append(token: string) {
+    if (!token.trim() && !line) return;
+    if (line && context.measureText(line + token).width > width) {
+      lines.push(line.trimEnd());
+      line = token.trimStart();
+    } else line += token;
+  }
+  for (const token of tokens) {
+    if (token === "\n") {
+      lines.push(line.trimEnd());
+      line = "";
+    } else if (
+      context.measureText(token).width <= width ||
+      token.length === 1
+    ) {
+      append(token);
+    } else {
+      for (const character of token) append(character);
+    }
+  }
+  if (line || !lines.length) lines.push(line.trimEnd());
+  return lines;
 }
 
 export function drawNorthArrow(
@@ -140,7 +230,7 @@ function drawLegendSymbol(
 ) {
   context.fillStyle = item.color;
   context.strokeStyle = item.color;
-  context.lineWidth = Math.max(2, size * 0.18);
+  context.lineWidth = size * 0.16;
   if (item.shape === "point") {
     context.beginPath();
     context.arc(x + size / 2, y + size / 2, size * 0.32, 0, Math.PI * 2);
@@ -149,6 +239,8 @@ function drawLegendSymbol(
     line(context, x, y + size / 2, x + size, y + size / 2);
   } else {
     context.fillRect(x, y, size, size * 0.72);
+    context.strokeStyle = "#172a2d55";
+    context.lineWidth = size * 0.065;
     context.strokeRect(x, y, size, size * 0.72);
   }
 }

@@ -36,7 +36,7 @@ export function syncLoadedLayers(
   map: MapboxMap,
   layers: LoadedLayer[],
   onFeatureSelect?: (feature: FeatureInfo | null) => void,
-  options: { fitNewLayers?: boolean } = {},
+  options: { fitNewLayers?: boolean; prepareHiddenLayerStyles?: boolean } = {},
 ) {
   registerPlatformSymbolImages(map);
   const renderableVectorLayers = layers.filter(
@@ -63,7 +63,11 @@ export function syncLoadedLayers(
   const newVectorBounds: LngLatBounds[] = [];
   for (const layer of renderableVectorLayers) {
     const sourceId = sourceIdFor(layer.id);
-    if (!layer.visible && !map.getSource(sourceId)) {
+    if (
+      !layer.visible &&
+      !options.prepareHiddenLayerStyles &&
+      !map.getSource(sourceId)
+    ) {
       continue;
     }
     const isNew = !map.getSource(sourceId);
@@ -104,7 +108,11 @@ export function syncLoadedLayers(
   const newRasterBounds: LngLatBounds[] = [];
   for (const layer of renderableRasterLayers) {
     const sourceId = sourceIdFor(layer.id);
-    if (!layer.visible && !map.getSource(sourceId)) {
+    if (
+      !layer.visible &&
+      !options.prepareHiddenLayerStyles &&
+      !map.getSource(sourceId)
+    ) {
       continue;
     }
     const isNew = !map.getSource(sourceId);

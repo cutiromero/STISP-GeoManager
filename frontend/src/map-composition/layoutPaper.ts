@@ -22,30 +22,15 @@ export function applyPaperPreset(
     current.mapFrame.bounds,
     current.source.text,
   );
+  next.basemapId = current.basemapId;
+  next.editor = current.editor;
+  next.extraTexts = current.extraTexts;
   next.page = { ...current.page, preset, orientation, widthMm, heightMm };
-  next.mapFrame = {
-    ...next.mapFrame,
-    bounds: current.mapFrame.bounds,
-    borderColor: current.mapFrame.borderColor,
-    borderWidthPt: current.mapFrame.borderWidthPt,
-  };
+  next.mapFrame = current.mapFrame;
   next.title = preserveTextStyle(next.title, current.title);
   next.subtitle = preserveTextStyle(next.subtitle, current.subtitle);
-  next.legend = {
-    ...next.legend,
-    enabled: current.legend.enabled,
-    title: current.legend.title,
-    columns: orientation === "portrait" ? 2 : current.legend.columns,
-    fontSizePt: current.legend.fontSizePt,
-    backgroundColor: current.legend.backgroundColor,
-    borderColor: current.legend.borderColor,
-  };
-  next.overview = {
-    ...next.overview,
-    enabled: current.overview.enabled,
-    bounds: current.overview.bounds,
-    borderColor: current.overview.borderColor,
-  };
+  next.legend = current.legend;
+  next.overview = current.overview;
   next.northArrow = {
     ...next.northArrow,
     enabled: current.northArrow.enabled,

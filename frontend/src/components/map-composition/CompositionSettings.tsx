@@ -50,12 +50,13 @@ export default function CompositionSettings({
       };
     });
   }
+  const frameId = section === "overview" ? "overview" : "mapFrame";
   function updateMapBounds(update: (bounds: MapBounds) => MapBounds) {
     onChange((current) => ({
       ...current,
-      mapFrame: {
-        ...current.mapFrame,
-        bounds: update(current.mapFrame.bounds),
+      [frameId]: {
+        ...current[frameId],
+        bounds: update(current[frameId].bounds),
       },
     }));
   }
@@ -120,21 +121,12 @@ export default function CompositionSettings({
         </div>
       </div>
     );
-  if (section === "overview")
-    return (
-      <BoundsEditor
-        value={layout.overview.bounds}
-        onChange={(bounds) => patchElement("overview", { bounds })}
-      />
-    );
   return (
     <>
       <div className="composition-map-range-actions">
         <Button
           size="small"
-          onClick={() =>
-            patchElement("mapFrame", { bounds: [...liveMapBounds] })
-          }
+          onClick={() => patchElement(frameId, { bounds: [...liveMapBounds] })}
         >
           {english ? "Use current workspace extent" : "使用当前工作台范围"}
         </Button>
@@ -198,72 +190,94 @@ export default function CompositionSettings({
       <details>
         <summary>{english ? "Coordinates" : "地图坐标"}</summary>
         <BoundsEditor
-          value={layout.mapFrame.bounds}
-          onChange={(bounds) => patchElement("mapFrame", { bounds })}
+          value={layout[frameId].bounds}
+          onChange={(bounds) => patchElement(frameId, { bounds })}
         />
       </details>
-      <div className="composition-field-grid">
-        <Field label={english ? "Grid" : "格网"}>
-          <Switch
-            checked={layout.grid.enabled}
-            onChange={(enabled) => patchElement("grid", { enabled })}
-          />
-        </Field>
-        <Field label={english ? "Type" : "类型"}>
-          <Select
-            disabled={!layout.grid.enabled}
-            value={layout.grid.type}
-            options={[
-              {
-                label: english ? "Geographic graticule" : "经纬网",
-                value: "geographic",
-              },
-              {
-                label: english
-                  ? "Web Mercator projected grid"
-                  : "Web Mercator 投影格网",
-                value: "projected",
-              },
-            ]}
-            onChange={(type) =>
-              onChange((current) => ({
-                ...current,
-                grid: {
-                  ...current.grid,
-                  type,
-                  interval:
-                    type === "projected"
-                      ? suggestedProjectedGridInterval(current.mapFrame.bounds)
-                      : suggestedGeographicGridInterval(
-                          current.mapFrame.bounds,
-                        ),
+      {section === "mapFrame" && (
+        <div className="composition-field-grid">
+          <Field label={english ? "Grid" : "格网"}>
+            <Switch
+              checked={layout.grid.enabled}
+              onChange={(enabled) => patchElement("grid", { enabled })}
+            />
+          </Field>
+          <Field label={english ? "Type" : "类型"}>
+            <Select
+              disabled={!layout.grid.enabled}
+              value={layout.grid.type}
+              options={[
+                {
+                  label: english ? "Geographic graticule" : "经纬网",
+                  value: "geographic",
                 },
-              }))
+                {
+                  label: english
+                    ? "Web Mercator projected grid"
+                    : "Web Mercator 投影格网",
+                  value: "projected",
+                },
+              ]}
+              onChange={(type) =>
+                onChange((current) => ({
+                  ...current,
+                  grid: {
+                    ...current.grid,
+                    type,
+                    interval:
+                      type === "projected"
+                        ? suggestedProjectedGridInterval(
+                            current.mapFrame.bounds,
+                          )
+                        : suggestedGeographicGridInterval(
+                            current.mapFrame.bounds,
+                          ),
+                  },
+                }))
+              }
+            />
+          </Field>
+          <Field
+            label={
+              layout.grid.type === "projected"
+                ? english
+                  ? "Interval (meters)"
+                  : "间隔（米）"
+                : english
+                  ? "Interval (degrees)"
+                  : "间隔（度）"
             }
-          />
-        </Field>
-        <Field
-          label={
-            layout.grid.type === "projected"
-              ? english
-                ? "Interval (meters)"
-                : "间隔（米）"
-              : english
-                ? "Interval (degrees)"
-                : "间隔（度）"
-          }
-        >
-          <InputNumber
-            disabled={!layout.grid.enabled}
-            min={layout.grid.type === "projected" ? 10 : 0.0001}
-            step={layout.grid.type === "projected" ? 100 : 0.001}
-            value={layout.grid.interval}
-            onChange={(interval) =>
-              typeof interval === "number" && patchElement("grid", { interval })
-            }
-          />
-        </Field>
-      </div>
+          >
+            <InputNumber
+              disabled={!layout.grid.enabled}
+              min={layout.grid.type === "projected" ? 10 : 0.0001}
+              step={layout.grid.type === "projected" ? 100 : 0.001}
+              value={layout.grid.interval}
+              onChange={(interval) =>
+                typeof interval === "number" &&
+                patchElement("grid", { interval })
+              }
+            />
+          </Field>
+          <Field label={english ? "Grid display" : "格网样式"}>
+            <Select
+              aria-label={english ? "Grid display" : "格网样式"}
+              disabled={!layout.grid.enabled}
+              value={layout.grid.presentation}
+              options={[
+                { label: english ? "Grid lines" : "网线", value: "lines" },
+                {
+                  label: english ? "Border ticks" : "边框刻度",
+                  value: "ticks",
+                },
+              ]}
+              onChange={(presentation) =>
+                patchElement("grid", { presentation })
+              }
+            />
+          </Field>
+        </div>
+      )}
     </>
   );
 }

@@ -12,8 +12,9 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { page } from "vitest/browser";
 import { defaultCompositionLayout } from "../../map-composition/layout";
+import { boundsImagePlan } from "../../map-composition/mapImage";
 import {
-  renderCompositionMapFrame,
+  createCompositionMapPreview,
   renderCompositionPng,
 } from "../../map-composition/render";
 import type { MapComposition } from "../../types";
@@ -33,12 +34,13 @@ vi.mock("../../map-composition/render", async (importOriginal) => {
     await importOriginal<typeof import("../../map-composition/render")>();
   return {
     ...actual,
-    renderCompositionMapFrame: vi.fn(),
+    createCompositionMapPreview: vi.fn(),
     renderCompositionPng: vi.fn(),
   };
 });
 
-const renderPreview = vi.mocked(renderCompositionMapFrame);
+const renderPreview =
+  vi.fn<ReturnType<typeof createCompositionMapPreview>["render"]>();
 const emptyGroups: import("../../types").LoadedLayerGroup[] = [];
 async function sampleMapImage() {
   const canvas = document.createElement("canvas");
@@ -47,6 +49,8 @@ async function sampleMapImage() {
   const ctx = canvas.getContext("2d")!;
   ctx.fillStyle = "#dbf0ff";
   ctx.fillRect(0, 0, 4, 4);
+  ctx.fillStyle = "#184d53";
+  ctx.fillRect(2, 0, 2, 4);
   return await new Promise<Blob>((resolve) =>
     canvas.toBlob((blob) => resolve(blob!)),
   );
@@ -58,7 +62,11 @@ function selectPaperElement(name: string) {
 }
 
 function mapStub() {
-  return { on: vi.fn(), off: vi.fn() } as unknown as MapboxMap;
+  return {
+    isStyleLoaded: () => false,
+    on: vi.fn(),
+    off: vi.fn(),
+  } as unknown as MapboxMap;
 }
 
 const composition: MapComposition = {
@@ -119,18 +127,27 @@ function editor(
 
 describe("MapCompositionEditor", () => {
   beforeEach(async () => {
+    const sample = await sampleMapImage();
     renderPreview.mockReset();
-    renderPreview.mockResolvedValue(await sampleMapImage());
+    renderPreview.mockImplementation(async (frame) => ({
+      bitmap: await createImageBitmap(sample),
+      bounds: boundsImagePlan(frame.bounds, frame.width, frame.height).bounds,
+    }));
+    vi.mocked(createCompositionMapPreview).mockReset();
+    vi.mocked(createCompositionMapPreview).mockImplementation(() => ({
+      render: renderPreview,
+      dispose: vi.fn(),
+    }));
     vi.mocked(renderCompositionPng).mockReset();
   });
 
   it("keeps unsaved layout edits when the live map bounds change", async () => {
     const view = render(editor([80, 35, 90, 45]));
     selectPaperElement("主地图");
-    const gridLabel = await screen.findByText("格网");
-    const gridToggle = within(
-      gridLabel.closest("label") as HTMLElement,
-    ).getByRole("switch");
+    const gridToggle = within(screen.getByLabelText("要素属性")).getByRole(
+      "switch",
+      { name: "格网" },
+    );
 
     expect(gridToggle).toHaveAttribute("aria-checked", "false");
     fireEvent.click(gridToggle);
@@ -186,7 +203,7 @@ describe("MapCompositionEditor", () => {
     fireEvent.click(moveRight);
     fireEvent.click(moveRight);
     await waitFor(() => expect(renderPreview).toHaveBeenCalledTimes(1));
-    expect(renderPreview.mock.calls[0]![1].bounds).toEqual([
+    expect(renderPreview.mock.calls[0]![0].bounds).toEqual([
       83.4, 36, 93.4, 46,
     ]);
 
@@ -198,7 +215,80 @@ describe("MapCompositionEditor", () => {
       expect(screen.queryByText("主地图加载中…")).not.toBeInTheDocument(),
     );
     expect(renderPreview).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(createCompositionMapPreview)).toHaveBeenCalledTimes(1);
     expect(renderCompositionPng).not.toHaveBeenCalled();
+  });
+
+  it("moves the main-frame pixels during a pointer drag and keeps its overview tiles", async () => {
+    render(editor([80, 35, 90, 45], mapStub()));
+    await waitFor(() => expect(renderPreview).toHaveBeenCalledTimes(2));
+    await waitFor(() =>
+      expect(screen.queryByText("主地图加载中…")).not.toBeInTheDocument(),
+    );
+    const main = screen.getByRole("button", { name: "制图要素：主地图" });
+    selectPaperElement("主地图");
+    fireEvent.click(
+      screen.getByRole("checkbox", { name: "拖动时平移地图内容" }),
+    );
+    const canvas = screen.getByRole("img", {
+      name: "专题图预览",
+    }) as HTMLCanvasElement;
+    const rect = main.getBoundingClientRect();
+    const paper = canvas.getBoundingClientRect();
+    const sample = () =>
+      canvas
+        .getContext("2d")!
+        .getImageData(
+          Math.round(
+            ((rect.x + rect.width * 0.55 - paper.x) / paper.width) *
+              canvas.width,
+          ),
+          Math.round(
+            ((rect.y + rect.height * 0.3 - paper.y) / paper.height) *
+              canvas.height,
+          ),
+          1,
+          1,
+        ).data;
+    const before = [...sample()];
+    const pointer = {
+      pointerId: 1,
+      clientX: rect.x + rect.width * 0.4,
+      clientY: rect.y + rect.height * 0.3,
+    };
+    const capture = vi
+      .spyOn(HTMLElement.prototype, "setPointerCapture")
+      .mockImplementation(() => {});
+    try {
+      fireEvent.pointerDown(main, { ...pointer, button: 0 });
+      fireEvent.pointerMove(main, {
+        ...pointer,
+        clientX: pointer.clientX + rect.width * 0.18,
+      });
+      await waitFor(() => expect([...sample()]).not.toEqual(before));
+      expect(renderPreview).toHaveBeenCalledTimes(2);
+      fireEvent.pointerUp(main, pointer);
+      await waitFor(() => expect(renderPreview).toHaveBeenCalledTimes(3));
+      expect(renderPreview.mock.calls[2]![0].bounds[0]).toBeLessThan(80);
+      expect(vi.mocked(createCompositionMapPreview)).toHaveBeenCalledTimes(2);
+    } finally {
+      capture.mockRestore();
+    }
+  });
+
+  it("adjusts the overview independently from the main map", async () => {
+    render(editor([80, 35, 90, 45], mapStub()));
+    await waitFor(() => expect(renderPreview).toHaveBeenCalledTimes(2));
+    const originalOverview = renderPreview.mock.calls[1]![0].bounds;
+    selectPaperElement("鹰眼图");
+    fireEvent.click(screen.getByRole("button", { name: "使用当前工作台范围" }));
+    fireEvent.click(screen.getByRole("button", { name: "缩小地图范围" }));
+    await waitFor(() => expect(renderPreview).toHaveBeenCalledTimes(3));
+    const newOverview = renderPreview.mock.calls[2]![0].bounds;
+    expect(newOverview[2] - newOverview[0]).toBeLessThan(
+      originalOverview[2] - originalOverview[0],
+    );
+    expect(vi.mocked(createCompositionMapPreview)).toHaveBeenCalledTimes(2);
   });
 
   it("redraws the actual title pixels before a slow map returns at a narrow width", async () => {
@@ -217,7 +307,7 @@ describe("MapCompositionEditor", () => {
       await waitFor(() =>
         expect(within(dialog).getByText("主地图加载中…")).toBeVisible(),
       );
-      await waitFor(() => expect(renderPreview).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(renderPreview).toHaveBeenCalledTimes(2));
       const prior = pixels();
       selectPaperElement("标题");
       fireEvent.change(screen.getByLabelText("选中要素文字"), {
@@ -227,7 +317,7 @@ describe("MapCompositionEditor", () => {
         true,
       );
       expect(screen.getByText("主地图加载中…")).toBeVisible();
-      expect(renderPreview).toHaveBeenCalledTimes(1);
+      expect(renderPreview).toHaveBeenCalledTimes(2);
 
       fireEvent.click(
         within(dialog).getByRole("button", { name: /^出\s*图$/ }),
@@ -243,13 +333,13 @@ describe("MapCompositionEditor", () => {
     render(editor([80, 35, 90, 45], mapStub()));
     await screen.findByText("主地图预览失败");
     await waitFor(() => expect(renderPreview).toHaveBeenCalledTimes(2));
-    expect(renderPreview.mock.calls[1]![1].bounds).not.toEqual(
-      renderPreview.mock.calls[0]![1].bounds,
+    expect(renderPreview.mock.calls[1]![0].bounds).not.toEqual(
+      renderPreview.mock.calls[0]![0].bounds,
     );
     await waitFor(() =>
       expect(screen.queryByText("鹰眼图加载中…")).not.toBeInTheDocument(),
     );
-    expect(screen.getByText("主地图预览失败")).toBeVisible();
+    expect(screen.getByRole("alert")).toHaveTextContent("主地图预览失败");
   });
 
   it("automatically retries preview when the source style changes after an error", async () => {
@@ -258,7 +348,7 @@ describe("MapCompositionEditor", () => {
     const view = render(editor([80, 35, 90, 45], map));
     await screen.findByText("主地图预览失败");
     const requests = renderPreview.mock.calls.filter(
-      (call) => call[1].bounds[0] === 80,
+      (call) => call[0].bounds[0] === 80,
     );
     expect(requests).toHaveLength(1);
     const handler = vi
@@ -268,7 +358,7 @@ describe("MapCompositionEditor", () => {
     act(handler);
     await waitFor(() =>
       expect(
-        renderPreview.mock.calls.filter((call) => call[1].bounds[0] === 80),
+        renderPreview.mock.calls.filter((call) => call[0].bounds[0] === 80),
       ).toHaveLength(2),
     );
     view.unmount();

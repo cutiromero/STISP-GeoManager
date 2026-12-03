@@ -3,7 +3,10 @@ import { isLargeVectorResource } from "../map/viewportVectorQuery";
 import { api } from "../api/client";
 import { tilePreviewResult } from "../map/vectorTilePreview";
 import { rasterTileRendererVersion } from "../map/rasterLayerSync";
-import { rasterSymbolizationFromRules } from "../symbolization";
+import {
+  defaultGroupSymbolization,
+  rasterSymbolizationFromRules,
+} from "../symbolization";
 import type {
   DataResource,
   LoadedLayer,
@@ -352,7 +355,17 @@ export async function restoreWorkspaceGroups({
       updateRestoreProgress(`已恢复图层：${savedLayer.name}`);
     }
     if (restoredChildren.length > 0 || savedGroup.isManual) {
-      restored.push({ ...savedGroup, children: restoredChildren });
+      const opacity = savedGroup.symbolization?.opacity;
+      restored.push({
+        ...savedGroup,
+        symbolization: {
+          ...savedGroup.symbolization,
+          opacity: Number.isFinite(opacity)
+            ? opacity
+            : defaultGroupSymbolization.opacity,
+        },
+        children: restoredChildren,
+      });
     }
   }
   return { groups: restored, issues };

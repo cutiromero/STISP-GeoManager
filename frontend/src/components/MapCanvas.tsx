@@ -35,6 +35,7 @@ import {
   availableBasemapFallback,
   createBasemapCatalog,
   resolveBasemapDefinition,
+  tiandituMapboxGlyphs,
   type BasemapDefinition,
   type BasemapId,
 } from "../map/basemapCatalog";
@@ -134,6 +135,7 @@ mapboxgl.addTileProvider(tiandituTileProviderName, tiandituTileProviderUrl);
 interface Props {
   bootstrap: Bootstrap;
   basemapPreferenceScope: string;
+  compositionSource?: boolean;
   basemapSwitchDisabled?: boolean;
   toolbarContainer: HTMLDivElement | null;
   initialViewState?: MapViewState | null;
@@ -146,6 +148,7 @@ interface Props {
   onMapReady?: (map: MapboxMap) => void;
   onMapDestroy?: () => void;
   onMapError?: (message: string) => void;
+  onCompositionSourceError?: (message: string) => void;
   onViewStateChange?: (view: MapViewState) => void;
   onBasemapSwitchingChange?: (switching: boolean) => void;
 }
@@ -178,6 +181,7 @@ const basemapRequestConcurrency =
 export default function MapCanvas({
   bootstrap,
   basemapPreferenceScope,
+  compositionSource = false,
   basemapSwitchDisabled = false,
   toolbarContainer,
   initialViewState,
@@ -190,6 +194,7 @@ export default function MapCanvas({
   onMapReady,
   onMapDestroy,
   onMapError,
+  onCompositionSourceError,
   onViewStateChange,
   onBasemapSwitchingChange,
 }: Props) {
@@ -241,9 +246,9 @@ export default function MapCanvas({
 
   useEffect(() => {
     const map = mapRef.current;
-    if (!map || !map.isStyleLoaded()) return;
+    if (compositionSource || !map || !map.isStyleLoaded()) return;
     applyChineseBasemapLanguage(map);
-  }, [i18n.resolvedLanguage]);
+  }, [compositionSource, i18n.resolvedLanguage]);
   latestOnBasemapSwitchingChangeRef.current = onBasemapSwitchingChange;
   const mapConfig = bootstrap.map;
   const mapboxToken = mapConfig.mapboxAccessToken;
@@ -514,12 +519,19 @@ export default function MapCanvas({
     const mapOptions: MapboxOptions = {
       transformRequest: projectTransformRequest,
       container: containerRef.current,
-      style: activeBasemapRef.current.style,
+      style: compositionSource
+        ? {
+            version: 8,
+            sources: {},
+            layers: [],
+            glyphs: mapboxToken ? tiandituMapboxGlyphs : undefined,
+          }
+        : activeBasemapRef.current.style,
       center: initialViewRef.current?.center ?? mapConfig.defaultCenter,
       zoom: initialViewRef.current?.zoom ?? mapConfig.defaultZoom,
       pitch: initialViewRef.current?.pitch ?? 0,
       bearing: initialViewRef.current?.bearing ?? 0,
-      projection: "globe",
+      projection: compositionSource ? "mercator" : "globe",
       language: mapLabelLanguage(),
       localIdeographFontFamily: '"Microsoft YaHei", "PingFang SC", sans-serif',
       attributionControl: false,
@@ -539,6 +551,10 @@ export default function MapCanvas({
     } catch (error) {
       basemapRequestConcurrencyLeaseRef.current = null;
       concurrencyLease.release();
+      if (compositionSource) {
+        onCompositionSourceError?.(basemapErrorMessage(error));
+        return;
+      }
       throw error;
     }
     const unbindPlatformSymbolImageFallback =
@@ -546,11 +562,23 @@ export default function MapCanvas({
     const handleStyleLoad = () => {
       if (basemapSwitchingRef.current) return;
       try {
+        if (compositionSource) {
+          syncLoadedLayers(map, latestLoadedLayersRef.current, undefined, {
+            fitNewLayers: false,
+            prepareHiddenLayerStyles: true,
+          });
+          styleInitializedRef.current = true;
+          onMapReady?.(map);
+          return;
+        }
         restoreStyleContents(map, activeBasemapRef.current, {
           fitNewLayers: true,
         });
       } catch (error) {
-        onMapError?.(basemapErrorMessage(error));
+        const notify = compositionSource
+          ? onCompositionSourceError
+          : onMapError;
+        notify?.(basemapErrorMessage(error));
       }
     };
     map.on("style.load", handleStyleLoad);
@@ -709,7 +737,7 @@ export default function MapCanvas({
     mapRef.current = map;
     recordMapBasemap(map, activeBasemapRef.current.id);
     setMapObject(map);
-    onMapReady?.(map);
+    if (!compositionSource) onMapReady?.(map);
 
     return () => {
       map.off("load", emitViewState);
@@ -745,8 +773,10 @@ export default function MapCanvas({
       concurrencyLease.release();
     };
   }, [
+    compositionSource,
     mapConfig,
     mapboxToken,
+    onCompositionSourceError,
     onMapDestroy,
     onMapError,
     onMapReady,
@@ -757,8 +787,11 @@ export default function MapCanvas({
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !styleInitializedRef.current) return;
-    syncLoadedLayers(map, loadedLayers, onFeatureSelect);
-  }, [loadedLayers, onFeatureSelect]);
+    syncLoadedLayers(map, loadedLayers, onFeatureSelect, {
+      fitNewLayers: !compositionSource,
+      prepareHiddenLayerStyles: compositionSource,
+    });
+  }, [compositionSource, loadedLayers, onFeatureSelect]);
 
   useEffect(() => {
     const map = mapRef.current;

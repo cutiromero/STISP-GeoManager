@@ -19,3 +19,23 @@ it("preserves ordinary complete user snapshots", () => {
     saved,
   );
 });
+
+it("restores single-value categories from early thematic snapshots", () => {
+  const saved = {
+    renderer: {
+      type: "uniqueValue",
+      field: "unit",
+      classes: [{ id: "rock", value: "Q4", label: "冲积物", color: "#fffaa6" }],
+    },
+  } as unknown as NonNullable<Parameters<typeof restoreVectorStyle>[1]>;
+  const renderer = restoreVectorStyle(
+    cloneDefaultVectorSymbolization(),
+    saved,
+  ).renderer;
+  expect(renderer).toMatchObject({
+    type: "uniqueValue",
+    classes: [
+      { values: ["Q4"], label: "冲积物", color: "#fffaa6", visible: true },
+    ],
+  });
+});

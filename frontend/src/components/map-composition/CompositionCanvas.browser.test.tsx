@@ -1,10 +1,49 @@
-import { render, screen, fireEvent } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
+import { userEvent } from "vitest/browser";
 import { defaultCompositionLayout } from "../../map-composition/layout";
+import {
+  defaultGroupSymbolization,
+  defaultVectorSymbolization,
+} from "../../symbolization";
+import type { LoadedLayerGroup, ResourceListItem } from "../../types";
 import CompositionCanvas from "./CompositionCanvas";
 
-function Harness() {
+const themedGroup: LoadedLayerGroup = {
+  id: "geology",
+  name: "地质资料",
+  visible: true,
+  summary: "",
+  createdAt: "",
+  metadata: {},
+  symbolization: defaultGroupSymbolization,
+  children: ["岩性单元", "断裂"].map((name, index) => ({
+    id: `geology-${index}`,
+    name,
+    layerType: "vector",
+    sourceResource: {
+      id: index + 1,
+      name,
+      spatialExtent: "95.7,35.8,96.3,36.4",
+    } as ResourceListItem,
+    geojson: { type: "FeatureCollection", features: [] },
+    geometryType: index === 0 ? "Polygon" : "LineString",
+    visible: index === 0,
+    summary: "",
+    metadata: {},
+    symbolization: defaultVectorSymbolization,
+    fields: [],
+  })),
+};
+
+function Harness({ groups }: { groups?: LoadedLayerGroup[] }) {
   const [layout, setLayout] = useState(() =>
     defaultCompositionLayout("地图标题", [80, 30, 90, 40]),
   );
@@ -14,6 +53,7 @@ function Harness() {
         layout={layout}
         frames={{ mapFrame: { pending: true }, overview: { pending: true } }}
         legendItems={[]}
+        groups={groups}
         liveMapBounds={[80, 30, 90, 40]}
         onChange={setLayout}
         onUndo={() => {}}
@@ -48,8 +88,10 @@ describe("paper interaction", () => {
     });
     fireEvent.pointerMove(title, { pointerId: 1, clientX: 160, clientY: 120 });
     expect(read().title.xMm).toBe(before);
-    expect(pixels().some((value, index) => beforePixels[index] !== value)).toBe(
-      true,
+    await waitFor(() =>
+      expect(
+        pixels().some((value, index) => beforePixels[index] !== value),
+      ).toBe(true),
     );
     fireEvent.pointerUp(title, { pointerId: 1 });
     expect(read().title.xMm).toBeGreaterThan(before);
@@ -73,5 +115,39 @@ describe("paper interaction", () => {
     const layout = JSON.parse(screen.getByTestId("layout").textContent!);
     expect(layout.extraTexts[0].text).toBe("区域概况");
     expect(layout.editor.order[0]).toBe(layout.extraTexts[0].id);
+  });
+
+  it("lets a user edit layout elements and restores a thematic layer in only the selected map", async () => {
+    render(<Harness groups={[themedGroup]} />);
+    const tree = screen.getByRole("tree", { name: "制图图层" });
+    const read = () => JSON.parse(screen.getByTestId("layout").textContent!);
+    const treeRow = (name: string) =>
+      within(tree)
+        .getByText(name, { exact: true })
+        .closest("[role=treeitem]") as HTMLElement;
+    const checkbox = (name: string) =>
+      within(treeRow(name)).getByRole("checkbox");
+    expect(checkbox("底图")).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(checkbox("底图"));
+    expect(read().mapFrame.basemapVisible).toBe(true);
+    expect(read().overview.basemapVisible).toBe(false);
+    await userEvent.click(checkbox("标题"));
+    expect(screen.queryByRole("button", { name: "制图要素：标题" })).toBeNull();
+    await userEvent.click(within(tree).getByText("标题", { exact: true }));
+    const title = screen.getByRole("textbox", { name: "选中要素文字" });
+    await userEvent.fill(title, "地质图");
+    await userEvent.click(checkbox("标题"));
+    expect(read().title).toMatchObject({ enabled: true, text: "地质图" });
+    const geology = treeRow("地质资料");
+    expect(checkbox("地质资料")).toHaveAttribute("aria-checked", "mixed");
+    await userEvent.click(
+      geology.querySelector(".ant-tree-switcher") as HTMLElement,
+    );
+    await userEvent.click(checkbox("断裂"));
+    expect(read().mapFrame.layerVisibility).toEqual({ "geology-1": true });
+    expect(read().overview.layerVisibility).toEqual({});
+    await userEvent.click(within(tree).getByText("断裂", { exact: true }));
+    await userEvent.click(screen.getByRole("button", { name: "使用图层范围" }));
+    expect(read().mapFrame.bounds).toEqual([95.7, 35.8, 96.3, 36.4]);
   });
 });

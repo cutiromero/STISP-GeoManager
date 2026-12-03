@@ -15,6 +15,7 @@ import {
 import { overviewExtentPixelBox } from "./canvasGrid";
 import { fitOverviewBounds, tileZoomForTarget } from "./mapImage";
 import { compositionIssues } from "./render";
+import { resizeCompositionLegend } from "./legend";
 
 describe("map composition layout", () => {
   it("creates a complete A4 landscape layout", () => {
@@ -78,6 +79,35 @@ describe("map composition layout", () => {
     expect(layout.legend.xMm).toBeGreaterThan(
       layout.mapFrame.xMm + layout.mapFrame.widthMm,
     );
+  });
+
+  it("restores legend typography and scale from a saved layout", () => {
+    const base = defaultCompositionLayout("专题图", [80, 35, 90, 45]);
+    const layout = resizeCompositionLegend(
+      {
+        ...base,
+        legend: {
+          ...base.legend,
+          columns: 3,
+          wrapLabels: false,
+          itemGapMm: 1.6,
+        },
+      },
+      -12,
+      -12,
+    );
+    const reopened = normalizeCompositionLayout(
+      JSON.parse(JSON.stringify(layout)),
+      base.title.text,
+      base.mapFrame.bounds,
+    );
+    expect(reopened.legend).toEqual(layout.legend);
+    expect(applyPaperPreset(reopened, "A3", "portrait").legend).toMatchObject({
+      columns: 3,
+      wrapLabels: false,
+      itemGapMm: 1.6,
+      scale: layout.legend.scale,
+    });
   });
 
   it("restores the standard white layout without losing map content", () => {

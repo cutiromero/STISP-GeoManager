@@ -1,5 +1,8 @@
 import { elementOrder, elementBox } from "./editing";
-import { waitForStyleLoad } from "../map/mapExport";
+import {
+  createMapRangePreview,
+  type MapImageExportOptions,
+} from "../map/mapExport";
 import type { Map as MapboxMap } from "mapbox-gl";
 import {
   drawLegend,
@@ -8,10 +11,11 @@ import {
   pixelBox,
   type PixelBox,
 } from "./canvasElements";
-import { drawGrid, drawOverviewExtent } from "./canvasGrid";
+import { drawGrid, drawOverviewExtent, projectExtent } from "./canvasGrid";
 import { drawScaleBar } from "./canvasScale";
 import type { CompositionLegendItem } from "./legend";
 import type { MapBounds, MapCompositionLayout } from "./layout";
+import { compositionFrameStyle } from "./layerVisibility";
 import { isBoxWithinPage } from "./layoutGeometry";
 import {
   boundsImagePlan,
@@ -28,6 +32,7 @@ export interface CompositionRenderOptions {
   outputDpi?: number;
   mapDpi?: number;
   signal?: AbortSignal;
+  sourcePrepared?: boolean;
 }
 
 export type CompositionPreviewFrameId = "mapFrame" | "overview";
@@ -41,6 +46,15 @@ export interface CompositionMapFrame {
 
 type FrameImages = Partial<
   Record<CompositionPreviewFrameId, CanvasImageSource>
+>;
+
+export interface CompositionPreviewImage {
+  bitmap: ImageBitmap;
+  bounds: MapBounds;
+}
+
+type PreviewImages = Partial<
+  Record<CompositionPreviewFrameId, CompositionPreviewImage>
 >;
 
 function mapFrame(
@@ -61,6 +75,30 @@ function mapFrame(
 
 function displayedBounds(frame: CompositionMapFrame): MapBounds {
   return boundsImagePlan(frame.bounds, frame.width, frame.height).bounds;
+}
+
+export function createCompositionMapPreview(
+  map: MapboxMap,
+  options: Pick<
+    MapImageExportOptions,
+    "basemapId" | "accessToken" | "styleTransform" | "sourcePrepared"
+  >,
+) {
+  const renderer = createMapRangePreview(map, options);
+  return {
+    async render(
+      frame: CompositionMapFrame,
+      signal: AbortSignal,
+      onProgress: (image: CompositionPreviewImage) => void,
+    ) {
+      const plan = boundsImagePlan(frame.bounds, frame.width, frame.height);
+      const bitmap = await renderer.render(plan, signal, (image) =>
+        onProgress({ bitmap: image, bounds: plan.bounds }),
+      );
+      return { bitmap, bounds: plan.bounds };
+    },
+    dispose: renderer.dispose,
+  };
 }
 
 export function getCompositionMapFrames(
@@ -96,6 +134,8 @@ export function renderCompositionMapFrame(
   basemapId: MapCompositionLayout["basemapId"],
   accessToken?: string,
   signal?: AbortSignal,
+  styleTransform?: MapImageExportOptions["styleTransform"],
+  sourcePrepared?: boolean,
 ): Promise<Blob> {
   return renderBoundsImageBlob(
     map,
@@ -105,6 +145,8 @@ export function renderCompositionMapFrame(
     accessToken,
     signal,
     basemapId,
+    styleTransform,
+    sourcePrepared,
   );
 }
 
@@ -112,7 +154,7 @@ export function drawCompositionPreview(
   canvas: HTMLCanvasElement,
   layout: MapCompositionLayout,
   legendItems: CompositionLegendItem[],
-  images: FrameImages,
+  images: PreviewImages,
   dpi: number,
 ): void {
   drawComposition(canvas, layout, legendItems, images, dpi, dpi);
@@ -132,23 +174,30 @@ export async function renderCompositionPng(
     Math.round((layout.page.widthMm * dpi) / 25.4),
     Math.round((layout.page.heightMm * dpi) / 25.4),
   );
-  await waitForStyleLoad(map, undefined, options.signal);
-
-  async function imageFor(frame: CompositionMapFrame) {
+  async function imageFor(
+    id: CompositionPreviewFrameId,
+    frame: CompositionMapFrame,
+  ) {
+    const { basemapVisible, layerVisibility } = layout[id];
     const blob = await renderCompositionMapFrame(
       map,
       frame,
       layout.basemapId,
       accessToken,
       options.signal,
+      (style) => compositionFrameStyle(style, basemapVisible, layerVisibility),
+      options.sourcePrepared,
     );
     return createImageBitmap(blob);
   }
 
-  const mainImage = await imageFor(frames.mapFrame);
+  const mainImage = layout.mapFrame.enabled
+    ? await imageFor("mapFrame", frames.mapFrame)
+    : undefined;
   let overviewImage: ImageBitmap | undefined;
   try {
-    if (frames.overview) overviewImage = await imageFor(frames.overview);
+    if (frames.overview)
+      overviewImage = await imageFor("overview", frames.overview);
     const canvas = document.createElement("canvas");
     drawComposition(
       canvas,
@@ -160,22 +209,34 @@ export async function renderCompositionPng(
     );
     return await canvasBlob(canvas);
   } finally {
-    mainImage.close();
+    mainImage?.close();
     overviewImage?.close();
   }
 }
 
 function drawFrameImage(
   context: CanvasRenderingContext2D,
-  image: CanvasImageSource | undefined,
+  image: CanvasImageSource | CompositionPreviewImage | undefined,
   box: PixelBox,
+  targetBounds: MapBounds,
 ) {
   if (!image) return;
   context.save();
   context.beginPath();
   context.rect(box.x, box.y, box.width, box.height);
   context.clip();
-  context.drawImage(image, box.x, box.y, box.width, box.height);
+  if ("bitmap" in image) {
+    const placement = projectExtent(box, targetBounds, image.bounds);
+    context.drawImage(
+      image.bitmap,
+      placement.x,
+      placement.y,
+      placement.width,
+      placement.height,
+    );
+  } else {
+    context.drawImage(image, box.x, box.y, box.width, box.height);
+  }
   context.restore();
 }
 
@@ -183,7 +244,7 @@ function drawComposition(
   canvas: HTMLCanvasElement,
   layout: MapCompositionLayout,
   legendItems: CompositionLegendItem[],
-  images: FrameImages,
+  images: FrameImages | PreviewImages,
   dpi: number,
   mapDpi: number,
 ) {
@@ -206,7 +267,7 @@ function drawComposition(
     if (element?.enabled === false) continue;
     if (id === "mapFrame") {
       const box = pixelBox(layout.mapFrame, pxPerMm);
-      drawFrameImage(context, images.mapFrame, box);
+      drawFrameImage(context, images.mapFrame, box, mainBounds);
       drawGrid(context, box, mainBounds, layout.grid, pxPerMm);
       context.strokeStyle = layout.mapFrame.borderColor;
       context.lineWidth = Math.max(
@@ -217,14 +278,15 @@ function drawComposition(
     } else if (id === "overview") {
       if (!frames.overview) continue;
       const box = pixelBox(layout.overview, pxPerMm);
-      drawFrameImage(context, images.overview, box);
+      const overviewBounds = displayedBounds(frames.overview);
+      drawFrameImage(context, images.overview, box, overviewBounds);
       context.strokeStyle = "#475569";
       context.lineWidth = Math.max(1, pxPerMm * 0.3);
       context.strokeRect(box.x, box.y, box.width, box.height);
       drawOverviewExtent(
         context,
         box,
-        displayedBounds(frames.overview),
+        overviewBounds,
         mainBounds,
         layout.overview.borderColor,
       );
@@ -269,9 +331,9 @@ export function compositionIssues(
         : "页面尺寸超过平台安全限制，请降低 DPI、纸张规格或改用较小版式",
     });
   }
-  if (!layout.title.enabled || !layout.title.text.trim()) {
+  if (layout.title.enabled && !layout.title.text.trim()) {
     issues.push({
-      level: "error",
+      level: "warning",
       message: english ? "The thematic map has no title" : "专题图缺少标题",
     });
   }

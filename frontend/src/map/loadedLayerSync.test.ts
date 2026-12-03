@@ -63,6 +63,25 @@ describe("effectiveMapLayers", () => {
 });
 
 describe("syncLoadedLayers", () => {
+  it("prepares initially hidden layer styles for independent composition frames", () => {
+    const { value, addSource } = createMap();
+    const vector = makeVectorLayer("hidden", false);
+    syncLoadedLayers(value, [vector], undefined, {
+      fitNewLayers: false,
+      prepareHiddenLayerStyles: true,
+    });
+    const sourceId = sourceIdFor(vector.id);
+    expect(addSource).toHaveBeenCalledWith(
+      sourceId,
+      expect.objectContaining({ type: "geojson" }),
+    );
+    expect(mocks.setLoadedLayerGroupVisibility).toHaveBeenCalledWith(
+      value,
+      sourceId,
+      false,
+    );
+  });
+
   it("keeps a tile source across viewport changes without setting GeoJSON data", () => {
     const map = createMap();
     const vector = makeVectorLayer("tiled", true);

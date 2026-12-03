@@ -42,6 +42,9 @@ export function defaultCompositionLayout(
     },
     mapFrame: {
       ...boxes.mapFrame,
+      enabled: true,
+      basemapVisible: false,
+      layerVisibility: {},
       bounds,
       borderColor: "#1f2937",
       borderWidthPt: 0.8,
@@ -68,11 +71,16 @@ export function defaultCompositionLayout(
       ...boxes.legend,
       columns: 1,
       fontSizePt: 8,
+      wrapLabels: true,
+      itemGapMm: 0.8,
+      scale: 1,
       backgroundColor: "#fffffff2",
       borderColor: "#8fa2a6",
     },
     overview: {
       enabled: true,
+      basemapVisible: false,
+      layerVisibility: {},
       ...boxes.overview,
       bounds: platformProjectBounds,
       borderColor: "#ef4444",
@@ -89,6 +97,7 @@ export function defaultCompositionLayout(
     grid: {
       enabled: false,
       type: "geographic",
+      presentation: "lines",
       interval: suggestedGeographicGridInterval(bounds),
       color: "#64748b88",
       labelColor: "#334155",
@@ -149,6 +158,18 @@ export function normalizeCompositionLayout(
   if (!isRecord(raw)) return fallback;
   const merged = structuredClone(fallback);
   mergeKnown(merged, raw);
+  for (const id of ["mapFrame", "overview"] as const) {
+    const frame = raw[id];
+    const values = isRecord(frame) ? frame : {};
+    merged[id].basemapVisible = values.basemapVisible !== false;
+    if (isRecord(values.layerVisibility)) {
+      merged[id].layerVisibility = Object.fromEntries(
+        Object.entries(values.layerVisibility).filter(
+          ([, visible]) => typeof visible === "boolean",
+        ),
+      );
+    }
+  }
   if (
     typeof raw.basemapId === "string" &&
     [
@@ -194,6 +215,12 @@ export function normalizeCompositionLayout(
     isRecord(raw.overview) ? raw.overview.bounds : undefined,
     platformProjectBounds,
   );
+  if (merged.grid.presentation !== "ticks") merged.grid.presentation = "lines";
+  const legend = merged.legend;
+  legend.columns = Math.round(legendValue(legend.columns, 1, 8, 1));
+  legend.fontSizePt = legendValue(legend.fontSizePt, 4, 32, 8);
+  legend.itemGapMm = legendValue(legend.itemGapMm, 0, 8, 0.8);
+  legend.scale = legendValue(legend.scale, 0.001, 100, 1);
   const repaired = layoutHasOutOfBoundsBoxes(merged)
     ? applyStandardGeometry(merged)
     : merged;
@@ -206,6 +233,10 @@ export function pagePixelSize(layout: MapCompositionLayout) {
     width: Math.round(layout.page.widthMm * scale),
     height: Math.round(layout.page.heightMm * scale),
   };
+}
+
+function legendValue(value: number, min: number, max: number, fallback: number) {
+  return Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
 export function boundsFromUnknown(

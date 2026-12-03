@@ -26,6 +26,7 @@ const maxMercatorLatitude = 85.05112878;
 const platformBasemapSourceId = "map-export-platform-basemap";
 const platformBasemapLayerId = "map-export-platform-basemap";
 const platformBasemapBackgroundLayerId = "map-export-background";
+const platformBasemapLabelId = `${platformBasemapSourceId}-labels`;
 // Export must fail on missing imagery, rather than capture a thumbnail placeholder.
 const platformBasemapTileUrl =
   "/api/map/thumbnail-tiles/{z}/{x}/{y}.png?purpose=export";
@@ -50,6 +51,9 @@ export interface MapImageExportOptions {
   renderSize?: { width: number; height: number };
   accessToken?: string;
   signal?: AbortSignal;
+  styleTransform?: (style: StyleSpecification) => StyleSpecification;
+  /** The caller has registered the source style and its layers. */
+  sourcePrepared?: boolean;
 }
 
 export interface MapRangeExportPlan {
@@ -74,7 +78,8 @@ export async function exportMapRangeImage(
   options: MapImageExportOptions,
 ): Promise<Blob> {
   const plan = createMapRangeExportPlan(geometry, options);
-  await waitForStyleLoad(map, mapStyleLoadTimeoutMs, options.signal);
+  if (!options.sourcePrepared)
+    await waitForStyleLoad(map, mapStyleLoadTimeoutMs, options.signal);
   const sourceStyle = map.getStyle();
   let lastError: unknown = null;
 
@@ -98,35 +103,9 @@ async function exportMapRangeImageAttempt(
   plan: MapRangeExportPlan,
   options: MapImageExportOptions,
 ): Promise<Blob> {
-  const container = createExportContainer(plan);
-  const exportStyle = createExportStyle(sourceStyle, options.basemapId);
-  let exportMap: MapboxMap | null = null;
-  let unbindSymbolFallback: (() => void) | null = null;
-
-  document.body.appendChild(container);
+  const renderer = createOffscreenMap(sourceStyle, plan, options);
   try {
-    const mapOptions: MapboxOptions = {
-      transformRequest: projectTransformRequest,
-      container,
-      style: exportStyle,
-      center: plan.center,
-      zoom: plan.tileZoom,
-      pitch: 0,
-      bearing: 0,
-      projection: "mercator",
-      interactive: false,
-      attributionControl: false,
-      preserveDrawingBuffer: true,
-      performanceMetricsCollection: false,
-      fadeDuration: 0,
-      localIdeographFontFamily: '"Microsoft YaHei", "PingFang SC", sans-serif',
-    };
-    if (options.accessToken) {
-      mapOptions.accessToken = options.accessToken;
-    }
-
-    exportMap = new mapboxgl.Map(mapOptions);
-    unbindSymbolFallback = bindPlatformSymbolImageFallback(exportMap);
+    const exportMap = renderer.map;
     await waitForStyleLoad(exportMap, mapStyleLoadTimeoutMs, options.signal);
     registerPlatformSymbolImages(exportMap);
     exportMap.setProjection("mercator");
@@ -141,10 +120,135 @@ async function exportMapRangeImageAttempt(
     throwIfAborted(options.signal);
     return await mapCanvasToImageBlob(exportMap.getCanvas(), plan, options);
   } finally {
-    unbindSymbolFallback?.();
-    exportMap?.remove();
-    container.remove();
+    renderer.dispose();
   }
+}
+
+type MapRendererOptions = Pick<
+  MapImageExportOptions,
+  "basemapId" | "accessToken" | "styleTransform" | "sourcePrepared"
+>;
+
+function createOffscreenMap(
+  sourceStyle: StyleSpecification,
+  plan: MapRangeExportPlan,
+  options: MapRendererOptions,
+) {
+  const container = createExportContainer(plan);
+  const exportStyle = createExportStyle(sourceStyle, options.basemapId);
+  const mapOptions: MapboxOptions = {
+    transformRequest: projectTransformRequest,
+    container,
+    style: options.styleTransform?.(exportStyle) ?? exportStyle,
+    center: plan.center,
+    zoom: plan.tileZoom,
+    pitch: 0,
+    bearing: 0,
+    projection: "mercator",
+    interactive: false,
+    attributionControl: false,
+    preserveDrawingBuffer: true,
+    performanceMetricsCollection: false,
+    fadeDuration: 0,
+    localIdeographFontFamily: '"Microsoft YaHei", "PingFang SC", sans-serif',
+    ...(options.accessToken ? { accessToken: options.accessToken } : {}),
+  };
+  document.body.appendChild(container);
+  let map: MapboxMap | undefined;
+  try {
+    map = new mapboxgl.Map(mapOptions);
+    const renderer = map;
+    const release = bindPlatformSymbolImageFallback(renderer);
+    return {
+      map: renderer,
+      container,
+      dispose() {
+        release();
+        renderer.remove();
+        container.remove();
+      },
+    };
+  } catch (error) {
+    map?.remove();
+    container.remove();
+    throw error;
+  }
+}
+
+export function createMapRangePreview(
+  source: MapboxMap,
+  options: MapRendererOptions,
+) {
+  let renderer: ReturnType<typeof createOffscreenMap> | undefined;
+  let styleReady = false;
+
+  return {
+    async render(
+      plan: MapRangeExportPlan,
+      signal: AbortSignal,
+      onProgress: (bitmap: ImageBitmap) => void,
+    ) {
+      if (!renderer) {
+        if (!options.sourcePrepared)
+          await waitForStyleLoad(source, mapStyleLoadTimeoutMs, signal);
+        throwIfAborted(signal);
+        renderer = createOffscreenMap(source.getStyle(), plan, options);
+      }
+      const { map, container } = renderer;
+      const snapshot = () =>
+        createImageBitmap(map.getCanvas(), {
+          resizeWidth: plan.outputWidth,
+          resizeHeight: plan.outputHeight,
+        });
+      let nextPreview = 0;
+      let grabbing = false;
+      let done = false;
+      const paint = () => {
+        if (grabbing || performance.now() < nextPreview) return;
+        grabbing = true;
+        nextPreview = performance.now() + 160;
+        void snapshot()
+          .then((bitmap) => {
+            if (done || signal.aborted) bitmap.close();
+            else onProgress(bitmap);
+          })
+          .catch(() => {})
+          .finally(() => {
+            grabbing = false;
+          });
+      };
+      try {
+        if (!styleReady) {
+          await waitForStyleLoad(map, mapStyleLoadTimeoutMs, signal);
+          registerPlatformSymbolImages(map);
+          styleReady = true;
+        }
+        if (
+          container.clientWidth !== plan.cssWidth ||
+          container.clientHeight !== plan.cssHeight
+        ) {
+          container.style.width = `${plan.cssWidth}px`;
+          container.style.height = `${plan.cssHeight}px`;
+          map.resize();
+        }
+        map.jumpTo({ center: plan.center, zoom: plan.tileZoom });
+        map.on("render", paint);
+        map.triggerRepaint();
+        await waitForMapReady(map, mapTileLoadTimeoutMs, signal);
+        await nextAnimationFrame();
+        throwIfAborted(signal);
+        return await snapshot();
+      } finally {
+        done = true;
+        map.off("render", paint);
+      }
+    },
+    dispose() {
+      renderer?.dispose();
+      renderer = undefined;
+      styleReady = false;
+    },
+  };
 }
 
 export function createMapRangeExportPlan(
@@ -406,7 +510,7 @@ export function createExportStyle(
     ...(next.layers ?? []),
   ];
   if (basemapId.startsWith("tianditu-")) {
-    const labelId = `${platformBasemapSourceId}-labels`;
+    const labelId = platformBasemapLabelId;
     next.sources[labelId] = {
       type: "raster",
       tiles: [`${platformBasemapTileUrl}&basemap=${basemapId}&labels=1`],
@@ -424,6 +528,24 @@ export function createExportStyle(
     delete next.terrain;
   }
   return next;
+}
+
+export function omitMapExportBasemap(
+  style: StyleSpecification,
+): StyleSpecification {
+  const sources = { ...style.sources };
+  delete sources[platformBasemapSourceId];
+  delete sources[platformBasemapLabelId];
+  return {
+    ...style,
+    sources,
+    layers: style.layers.filter(
+      ({ id }) =>
+        id !== platformBasemapBackgroundLayerId &&
+        id !== platformBasemapLayerId &&
+        id !== platformBasemapLabelId,
+    ),
+  };
 }
 
 function geometryBounds(geometry: GeoJsonGeometry) {

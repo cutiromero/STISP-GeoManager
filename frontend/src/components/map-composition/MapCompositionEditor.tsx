@@ -1,10 +1,14 @@
 import { App, Button, Dropdown, Modal, Popover, Space, Typography } from "antd";
 import { selectedMapBasemap } from "../../map/basemapSnapshot";
-import type { Map as MapboxMap } from "mapbox-gl";
+import type { Map as MapboxMap, StyleSpecification } from "mapbox-gl";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "../../api/client";
 import { compositionLegendItems } from "../../map-composition/legend";
+import {
+  compositionFrameStyle,
+  compositionLegendGroups,
+} from "../../map-composition/layerVisibility";
 import {
   constrainCompositionLayout,
   normalizeCompositionLayout,
@@ -97,7 +101,17 @@ export default function MapCompositionEditor({
   const history = useRef<MapCompositionLayout[]>([]);
   const future = useRef<MapCompositionLayout[]>([]);
   const [, setHistoryTick] = useState(0);
-  const legendItems = useMemo(() => compositionLegendItems(groups), [groups]);
+  const { basemapVisible: mainBasemap, layerVisibility: mainVisibility } =
+    layout.mapFrame;
+  const {
+    basemapVisible: overviewBasemap,
+    layerVisibility: overviewVisibility,
+  } = layout.overview;
+  const legendItems = useMemo(
+    () =>
+      compositionLegendItems(compositionLegendGroups(groups, mainVisibility)),
+    [groups, mainVisibility],
+  );
   const issues = useMemo(
     () => compositionIssues(layout, legendItems, english),
     [english, layout, legendItems],
@@ -127,21 +141,39 @@ export default function MapCompositionEditor({
     previewLayout,
     previewDpi,
   );
+  const mainStyle = useCallback(
+    (style: StyleSpecification) =>
+      compositionFrameStyle(style, mainBasemap, mainVisibility),
+    [mainBasemap, mainVisibility],
+  );
+  const overviewStyle = useCallback(
+    (style: StyleSpecification) =>
+      compositionFrameStyle(style, overviewBasemap, overviewVisibility),
+    [overviewBasemap, overviewVisibility],
+  );
+  const basemapId =
+    topicBasemap ??
+    (mainBasemap || (layout.overview.enabled && overviewBasemap)
+      ? selectedMapBasemap(map)
+      : undefined);
   const frameOptions = {
     map,
-    basemapId: topicBasemap,
+    basemapId,
     accessToken,
     revision: previewRevision,
+    sourcePrepared: true,
   };
   const mainPreview = useCompositionMapPreview({
     ...frameOptions,
     frame: mapFrame,
-    active: open && mapSourceReady,
+    active: open && mapSourceReady && layout.mapFrame.enabled,
+    styleTransform: mainStyle,
   });
   const overviewPreview = useCompositionMapPreview({
     ...frameOptions,
     frame: overview,
-    active: open && mapSourceReady && !mainPreview.pending,
+    active: open && mapSourceReady,
+    styleTransform: overviewStyle,
   });
 
   useEffect(() => {
@@ -331,6 +363,7 @@ export default function MapCompositionEditor({
         outputLayout,
         legendItems,
         accessToken,
+        { sourcePrepared: true },
       );
       const version = await api.createMapCompositionVersion(
         composition.id,
@@ -480,10 +513,17 @@ export default function MapCompositionEditor({
           frames={{
             mapFrame: sourceError
               ? { pending: false, error: sourceError, retry: onRetrySource }
-              : mainPreview,
-            overview: sourceError ? { pending: false } : overviewPreview,
+              : sourceLoading
+                ? { pending: true }
+                : mainPreview,
+            overview: sourceError
+              ? { pending: false, error: sourceError, retry: onRetrySource }
+              : sourceLoading
+                ? { pending: true }
+                : overviewPreview,
           }}
           legendItems={legendItems}
+          groups={groups}
           liveMapBounds={workspaceBounds}
           onChange={updateLayout}
           onUndo={undo}

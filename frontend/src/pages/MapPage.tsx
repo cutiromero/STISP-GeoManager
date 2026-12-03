@@ -822,6 +822,14 @@ function MapWorkspace() {
     () => setCompositionPreview(null),
     [],
   );
+  const handleCompositionSourceError = useCallback((error: string) => {
+    setCompositionMap(null);
+    setCompositionSource((source) =>
+      source?.status === "ready"
+        ? { ...source, status: "error", error }
+        : source,
+    );
+  }, []);
 
   const compositionLayers = useMemo(
     () =>
@@ -3571,6 +3579,7 @@ function MapWorkspace() {
                 key={editingComposition.id}
                 bootstrap={compositionBootstrap}
                 basemapPreferenceScope="thematic-editor"
+                compositionSource
                 toolbarContainer={null}
                 initialViewState={compositionSource.snapshot.mapView}
                 loadedLayers={compositionLayers}
@@ -3580,6 +3589,7 @@ function MapWorkspace() {
                 onDrawComplete={handleDrawComplete}
                 onMapReady={setCompositionMap}
                 onMapError={handleMapError}
+                onCompositionSourceError={handleCompositionSourceError}
               />
             </div>
           )}
@@ -3603,7 +3613,9 @@ function MapWorkspace() {
               compositionSource.snapshot,
               english,
             )}
-            sourceLoading={compositionSource.status === "loading"}
+            sourceLoading={
+              compositionSource.status !== "error" && !compositionMap
+            }
             sourceError={compositionSource.error}
             onRetrySource={() =>
               void handleOpenMapComposition(editingComposition)

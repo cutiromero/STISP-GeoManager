@@ -2,6 +2,7 @@ import type { Map as MapboxMap } from "mapbox-gl";
 import {
   createMapRangeExportPlan,
   exportMapRangeImage,
+  type MapImageExportOptions,
 } from "../map/mapExport";
 import type { GeoJsonGeometry } from "../types";
 import type { MapBounds } from "./layout";
@@ -36,6 +37,8 @@ export function renderBoundsImageBlob(
   accessToken?: string,
   signal?: AbortSignal,
   basemapId?: import("../map/basemapCatalog").BasemapId,
+  styleTransform?: MapImageExportOptions["styleTransform"],
+  sourcePrepared?: boolean,
 ): Promise<Blob> {
   const tileZoom = tileZoomForTarget(bounds, targetWidth, targetHeight);
   return exportMapRangeImage(map, boundsGeometry(bounds), {
@@ -47,6 +50,8 @@ export function renderBoundsImageBlob(
     accessToken,
     signal,
     basemapId,
+    styleTransform,
+    sourcePrepared,
   });
 }
 
@@ -69,6 +74,15 @@ export function fitOverviewBounds(
   targetWidth: number,
   targetHeight: number,
 ): MapBounds {
+  const [left, bottom, right, top] = overviewBounds;
+  if (
+    left <= mainBounds[0] &&
+    bottom <= mainBounds[1] &&
+    right >= mainBounds[2] &&
+    top >= mainBounds[3]
+  ) {
+    return overviewBounds;
+  }
   const west = Math.min(overviewBounds[0], mainBounds[0]);
   const south = Math.min(overviewBounds[1], mainBounds[1]);
   const east = Math.max(overviewBounds[2], mainBounds[2]);

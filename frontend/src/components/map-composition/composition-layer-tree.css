@@ -1,0 +1,44 @@
+.composition-layer-tree {
+  min-width: 0;
+  min-height: 0;
+  max-height: 37vh;
+  overflow: auto;
+  padding: 0 0 8px;
+  border-bottom: 1px solid #d6e2ec;
+}
+
+.composition-layer-tree h3 {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  margin: 0;
+  padding: 3px 4px 7px;
+  color: #263e53;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.composition-layer-tree .ant-tree-treenode,
+.composition-layer-tree .ant-tree-node-content-wrapper {
+  min-width: 0;
+}
+
+.composition-layer-tree .ant-tree-node-content-wrapper {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.composition-layer-tree .ant-tree-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.composition-layer-tree .ant-tree-iconEle {
+  flex: none;
+  color: #3b5d79;
+}

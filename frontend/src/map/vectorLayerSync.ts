@@ -451,6 +451,7 @@ function buildUniqueMatchExpression<T>(
     if (values.length === 0) continue;
     expression.push(values.length === 1 ? values[0] : values, output(item));
   }
+  if (expression.length === 2) return fallback;
   expression.push(fallback);
   return expression as unknown as ExpressionSpecification;
 }

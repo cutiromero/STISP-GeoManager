@@ -18,6 +18,12 @@ export interface TextElement extends LayoutBox {
   align: "left" | "center" | "right";
 }
 
+export interface FrameLayerSettings {
+  enabled: boolean;
+  basemapVisible: boolean;
+  layerVisibility: Record<string, boolean>;
+}
+
 export interface MapCompositionLayout {
   basemapId?: import("../map/basemapCatalog").BasemapId;
   [key: string]: unknown;
@@ -32,7 +38,7 @@ export interface MapCompositionLayout {
     dpi: number;
     backgroundColor: string;
   };
-  mapFrame: LayoutBox & {
+  mapFrame: LayoutBox & FrameLayerSettings & {
     bounds: MapBounds;
     borderColor: string;
     borderWidthPt: number;
@@ -44,19 +50,22 @@ export interface MapCompositionLayout {
     title: string;
     columns: number;
     fontSizePt: number;
+    wrapLabels: boolean;
+    itemGapMm: number;
+    scale: number;
     backgroundColor: string;
     borderColor: string;
   };
   northArrow: LayoutBox & { enabled: boolean };
   scaleBar: LayoutBox & { enabled: boolean; color: string };
-  overview: LayoutBox & {
-    enabled: boolean;
+  overview: LayoutBox & FrameLayerSettings & {
     bounds: MapBounds;
     borderColor: string;
   };
   grid: {
     enabled: boolean;
     type: CompositionGridType;
+    presentation: "lines" | "ticks";
     interval: number;
     color: string;
     labelColor: string;

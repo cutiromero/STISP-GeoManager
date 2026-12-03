@@ -1,9 +1,14 @@
-import { Button, Checkbox, Input, Popover, Select, Space, Switch } from "antd";
+import { Button, Checkbox, Input, Popover, Select, Space } from "antd";
 import { useLayoutEffect, useRef, useState, type PointerEvent } from "react";
-import type { CompositionLegendItem } from "../../map-composition/legend";
+import { useTranslation } from "react-i18next";
+import {
+  resizeCompositionLegend,
+  type CompositionLegendItem,
+} from "../../map-composition/legend";
 import {
   drawCompositionPreview,
   type CompositionPreviewFrameId,
+  type CompositionPreviewImage,
 } from "../../map-composition/render";
 import { previewDpi } from "./useCompositionMapPreview";
 import {
@@ -20,12 +25,21 @@ import {
   translateElements,
 } from "../../map-composition/editing";
 import { createUuid } from "../../utils/uuid";
+import type { LoadedLayerGroup } from "../../types";
+import {
+  extractCoordinates,
+  geometryForLoadedLayerExtent,
+} from "../../utils/geometry";
 import { BoxEditor, Field } from "./CompositionFieldEditors";
+import CompositionLayerTree, {
+  type TreeSelection,
+} from "./CompositionLayerTree";
 import CompositionSettings from "./CompositionSettings";
+import CompositionLegendSettings from "./CompositionLegendSettings";
 import "../../styles/composition-canvas.css";
 
 interface PreviewFrame {
-  image?: ImageBitmap;
+  image?: CompositionPreviewImage;
   pending: boolean;
   error?: string;
   retry?: () => void;
@@ -34,6 +48,7 @@ type Props = {
   layout: MapCompositionLayout;
   frames: Record<CompositionPreviewFrameId, PreviewFrame>;
   legendItems: CompositionLegendItem[];
+  groups?: LoadedLayerGroup[];
   liveMapBounds: MapBounds;
   onChange: (
     update: (layout: MapCompositionLayout) => MapCompositionLayout,
@@ -47,6 +62,7 @@ export default function CompositionCanvas({
   layout,
   frames,
   legendItems,
+  groups = [],
   liveMapBounds,
   onChange,
   onUndo,
@@ -54,13 +70,18 @@ export default function CompositionCanvas({
   canUndo,
   canRedo,
 }: Props) {
+  const { i18n } = useTranslation();
+  const english =
+    i18n.resolvedLanguage?.toLowerCase().startsWith("en") ?? false;
   const [selected, setSelected] = useState<string[]>([]);
+  const [treeSelection, setTreeSelection] = useState<TreeSelection>();
   const [draft, setDraft] = useState<MapCompositionLayout | null>(null);
   const [snap, setSnap] = useState(true);
   const [zoom, setZoom] = useState(100);
   const [mapContentMode, setMapContentMode] = useState(false);
   const page = useRef<HTMLDivElement>(null);
   const preview = useRef<HTMLCanvasElement>(null);
+  const draftFrame = useRef<number | null>(null);
   const gesture = useRef<{
     x: number;
     y: number;
@@ -75,6 +96,12 @@ export default function CompositionCanvas({
   const order = elementOrder(current);
   const active = selected[0] ? elementBox(current, selected[0]) : undefined;
   const locked = selected.some((id) => layout.editor.locked.includes(id));
+  const layer = treeSelection?.layerId
+    ? groups
+        .flatMap((group) => group.children)
+        .find(({ id }) => id === treeSelection.layerId)
+    : undefined;
+  const layerExtent = layer && geometryForLoadedLayerExtent(layer);
   const mainImage = frames.mapFrame.image;
   const overviewImage = frames.overview.image;
 
@@ -88,6 +115,33 @@ export default function CompositionCanvas({
       previewDpi,
     );
   }, [current, legendItems, mainImage, overviewImage]);
+  useLayoutEffect(
+    () => () => {
+      if (draftFrame.current !== null)
+        window.cancelAnimationFrame(draftFrame.current);
+    },
+    [],
+  );
+
+  function selectCanvas(ids: string[]) {
+    setTreeSelection(undefined);
+    setSelected(ids);
+  }
+
+  function selectTree(selection: TreeSelection, extend: boolean) {
+    if (selection.elementId === selection.key) {
+      selectCanvas(
+        extend
+          ? selected.includes(selection.key)
+            ? selected.filter((id) => id !== selection.key)
+            : [...selected, selection.key]
+          : [selection.key],
+      );
+      return;
+    }
+    setTreeSelection(selection);
+    setSelected([selection.elementId]);
+  }
 
   function begin(event: PointerEvent<HTMLElement>, id: string, resize = false) {
     event.stopPropagation();
@@ -99,7 +153,7 @@ export default function CompositionCanvas({
       : selected.includes(id)
         ? selected
         : [id];
-    setSelected(ids);
+    selectCanvas(ids);
     event.currentTarget.focus();
     if (layout.editor.locked.includes(id) || !ids.length) return;
     const rect = page.current!.getBoundingClientRect();
@@ -119,9 +173,13 @@ export default function CompositionCanvas({
     const g = gesture.current;
     if (!g) return;
     const round = (n: number) => (snap ? Math.round(n / 2) * 2 : n);
-    const dx = round((event.clientX - g.x) * g.scaleX);
-    const dy = round((event.clientY - g.y) * g.scaleY);
-    if (g.resize) {
+    const offsetX = (event.clientX - g.x) * g.scaleX;
+    const offsetY = (event.clientY - g.y) * g.scaleY;
+    const dx = round(offsetX);
+    const dy = round(offsetY);
+    if (g.resize && g.ids[0] === "legend") {
+      g.next = resizeCompositionLegend(g.layout, dx, dy);
+    } else if (g.resize) {
       const id = g.ids[0]!;
       const b = elementBox(g.layout, id);
       g.next = patchElement(g.layout, id, {
@@ -137,25 +195,36 @@ export default function CompositionCanvas({
     } else if (
       mapContentMode &&
       g.ids.length === 1 &&
-      g.ids[0] === "mapFrame"
+      (g.ids[0] === "mapFrame" || g.ids[0] === "overview")
     ) {
+      const id = g.ids[0];
+      const frame = g.layout[id];
       g.next = {
         ...g.layout,
-        mapFrame: {
-          ...g.layout.mapFrame,
+        [id]: {
+          ...frame,
           bounds: panMapBounds(
-            g.layout.mapFrame.bounds,
-            -dx / g.layout.mapFrame.widthMm,
-            dy / g.layout.mapFrame.heightMm,
+            frame.bounds,
+            -offsetX / frame.widthMm,
+            offsetY / frame.heightMm,
           ),
         },
       };
     } else g.next = translateElements(g.layout, g.ids, dx, dy);
-    setDraft(g.next);
+    if (draftFrame.current === null) {
+      draftFrame.current = window.requestAnimationFrame(() => {
+        draftFrame.current = null;
+        setDraft(gesture.current?.next ?? null);
+      });
+    }
   }
   function end(cancel = false) {
     const g = gesture.current;
     gesture.current = null;
+    if (draftFrame.current !== null) {
+      window.cancelAnimationFrame(draftFrame.current);
+      draftFrame.current = null;
+    }
     setDraft(null);
     if (g && !cancel && g.next !== g.layout) onChange(() => g.next);
   }
@@ -181,19 +250,19 @@ export default function CompositionCanvas({
         },
       ],
     }));
-    setSelected([id]);
+    selectCanvas([id]);
   }
   function visibility() {
     onChange((l) =>
       selected.reduce(
         (n, id) =>
-          id === "mapFrame" || l.editor.locked.includes(id)
+          l.editor.locked.includes(id)
             ? n
             : patchElement(n, id, { enabled: false }),
         l,
       ),
     );
-    setSelected([]);
+    selectCanvas([]);
   }
   return (
     <div
@@ -201,12 +270,12 @@ export default function CompositionCanvas({
       onKeyDown={(event) => {
         if (
           (event.target as HTMLElement).matches("input,textarea,select") ||
-          (event.target as HTMLElement).closest(".ant-select")
+          (event.target as HTMLElement).closest(".ant-select, .ant-tree")
         )
           return;
         if (event.key === "Escape") {
           end(true);
-          setSelected([]);
+          selectCanvas([]);
           return;
         }
         if (
@@ -405,7 +474,7 @@ export default function CompositionCanvas({
               aspectRatio: `${layout.page.widthMm}/${layout.page.heightMm}`,
               backgroundColor: layout.page.backgroundColor,
             }}
-            onPointerDown={() => setSelected([])}
+            onPointerDown={() => selectCanvas([])}
           >
             <canvas
               ref={preview}
@@ -439,7 +508,7 @@ export default function CompositionCanvas({
                   onKeyDown={(event) => {
                     if (event.key !== "Enter" && event.key !== " ") return;
                     event.preventDefault();
-                    setSelected([id]);
+                    selectCanvas([id]);
                   }}
                 >
                   {isSelected && (
@@ -451,7 +520,9 @@ export default function CompositionCanvas({
                   {isSelected && selected.length === 1 && !locked && (
                     <span
                       role="button"
-                      aria-label="缩放选中要素"
+                      aria-label={
+                        id === "legend" ? "等比缩放图例" : "缩放选中要素"
+                      }
                       className="composition-resize-handle"
                       onPointerDown={(e) => begin(e, id, true)}
                     />
@@ -462,10 +533,7 @@ export default function CompositionCanvas({
             {(["mapFrame", "overview"] as const).map((id) => {
               const frame = frames[id];
               const box = current[id];
-              if (
-                (id === "overview" && !current.overview.enabled) ||
-                (!frame.pending && !frame.error)
-              )
+              if (!current[id].enabled || (!frame.pending && !frame.error))
                 return null;
               return (
                 <div
@@ -497,21 +565,52 @@ export default function CompositionCanvas({
           aria-label="要素属性"
           className="composition-selection-properties"
         >
-          <Select
-            aria-label="选择制图要素"
-            mode="multiple"
-            value={selected}
-            onChange={setSelected}
-            placeholder="选择要素；Shift 点选可多选"
-            style={{ width: "100%" }}
-            options={order.map((id) => ({
-              value: id,
-              label: `${elementNames[id] ?? elementBox(layout, id)?.text ?? "文字"}${elementBox(layout, id)?.enabled === false ? "（隐藏）" : ""}`,
-            }))}
+          <CompositionLayerTree
+            layout={layout}
+            groups={groups}
+            selected={selected}
+            treeSelection={treeSelection}
+            english={english}
+            onSelect={selectTree}
+            onChange={onChange}
           />
           {active && selected.length === 1 && (
             <fieldset disabled={locked}>
-              <legend>{elementNames[selected[0]!] ?? "文字"}</legend>
+              <legend>
+                {layer?.name ?? elementNames[selected[0]!] ?? "文字"}
+              </legend>
+              {layer && (
+                <Button
+                  size="small"
+                  disabled={!layerExtent || locked}
+                  onClick={() => {
+                    if (!layerExtent) return;
+                    const points: [number, number][] = [];
+                    extractCoordinates(layerExtent.coordinates, points);
+                    if (!points.length) return;
+                    const xs = points.map(([x]) => x);
+                    const ys = points.map(([, y]) => y);
+                    const bounds: MapBounds = [
+                      Math.min(...xs),
+                      Math.min(...ys),
+                      Math.max(...xs),
+                      Math.max(...ys),
+                    ];
+                    onChange((l) => {
+                      const id = treeSelection!.elementId;
+                      return {
+                        ...l,
+                        [id]: {
+                          ...(id === "overview" ? l.overview : l.mapFrame),
+                          bounds,
+                        },
+                      };
+                    });
+                  }}
+                >
+                  {english ? "Fit to layer extent" : "使用图层范围"}
+                </Button>
+              )}
               {typeof active.text === "string" && (
                 <Field label="内容">
                   <Input.TextArea
@@ -529,22 +628,7 @@ export default function CompositionCanvas({
                   />
                 </Field>
               )}
-              {active.enabled !== undefined && (
-                <label className="composition-toggle">
-                  <span>在版面中显示</span>
-                  <Switch
-                    size="small"
-                    checked={active.enabled}
-                    disabled={locked}
-                    onChange={(enabled) =>
-                      onChange((l) =>
-                        patchElement(l, selected[0]!, { enabled }),
-                      )
-                    }
-                  />
-                </label>
-              )}
-              {selected[0] === "mapFrame" && (
+              {(selected[0] === "mapFrame" || selected[0] === "overview") && (
                 <Checkbox
                   checked={mapContentMode}
                   onChange={(event) => setMapContentMode(event.target.checked)}
@@ -558,6 +642,18 @@ export default function CompositionCanvas({
                   layout={layout}
                   liveMapBounds={liveMapBounds}
                   onChange={onChange}
+                />
+              )}
+              {selected[0] === "legend" && (
+                <CompositionLegendSettings
+                  legend={layout.legend}
+                  disabled={locked}
+                  onChange={(patch) =>
+                    onChange((l) => ({
+                      ...l,
+                      legend: { ...l.legend, ...patch },
+                    }))
+                  }
                 />
               )}
               <details>

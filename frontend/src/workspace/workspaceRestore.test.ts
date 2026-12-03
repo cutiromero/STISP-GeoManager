@@ -114,6 +114,21 @@ const notification = {
 } as unknown as AppNotification;
 
 describe("restoreWorkspaceGroups", () => {
+  it("restores the default group opacity for a partial engineering snapshot", async () => {
+    const legacy = makeGroup([]);
+    legacy.isManual = true;
+    legacy.symbolization = {} as SavedWorkspaceLayerGroup["symbolization"];
+    const result = await restoreWorkspaceGroups({
+      savedGroups: [legacy],
+      canQueryData: true,
+      canLoadVectorLayer: true,
+      canLoadRasterLayer: true,
+      queryResultLimit: 30000,
+      notification,
+    });
+    expect(result.groups[0]?.symbolization.opacity).toBe(100);
+  });
+
   it("defers a large unfiltered saved layer until the final map viewport", async () => {
     const resource = makeResource({ sizeBytes: 10, itemCount: 1 });
     mockApi.resourceProfile.mockResolvedValue({

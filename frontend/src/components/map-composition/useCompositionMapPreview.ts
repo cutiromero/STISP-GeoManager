@@ -1,12 +1,17 @@
-import type { Map as MapboxMap } from "mapbox-gl";
+import type { Map as MapboxMap, StyleSpecification } from "mapbox-gl";
 import { useEffect, useRef, useState } from "react";
 import type { MapCompositionLayout } from "../../map-composition/layout";
 import {
-  renderCompositionMapFrame,
+  createCompositionMapPreview,
   type CompositionMapFrame,
+  type CompositionPreviewImage,
 } from "../../map-composition/render";
 
 export const previewDpi = 96;
+const settleDelayMs = 80;
+const showProgressAfterMs = 250;
+const cacheSize = 3;
+type Renderer = ReturnType<typeof createCompositionMapPreview>;
 
 interface PreviewOptions {
   map: MapboxMap | null;
@@ -15,14 +20,15 @@ interface PreviewOptions {
   accessToken?: string;
   active: boolean;
   revision: object;
+  styleTransform?: (style: StyleSpecification) => StyleSpecification;
+  sourcePrepared?: boolean;
 }
 
 interface Preview {
-  map: MapboxMap;
-  revision: object;
-  accessToken: string | undefined;
+  renderer: Renderer;
   key: string;
-  image?: ImageBitmap;
+  image?: CompositionPreviewImage;
+  pending?: boolean;
   error?: string;
 }
 
@@ -33,94 +39,135 @@ export function useCompositionMapPreview({
   accessToken,
   active,
   revision,
+  styleTransform,
+  sourcePrepared,
 }: PreviewOptions) {
   const [result, setResult] = useState<Preview>();
   const [retryCount, setRetryCount] = useState(0);
-  const cache = useRef(new Map<string, ImageBitmap>());
+  const renderer = useRef<Renderer>(undefined);
+  const images = useRef(new Map<string, CompositionPreviewImage>());
+  const incremental = useRef<CompositionPreviewImage>(undefined);
+  const hasFrame = frame !== undefined;
   const key = frame?.key;
 
   useEffect(() => {
-    const images = cache.current;
-    setResult(undefined);
+    if (!active || !hasFrame || !map) return;
+    const engine = createCompositionMapPreview(map, {
+      basemapId,
+      accessToken,
+      styleTransform,
+      sourcePrepared,
+    });
+    const cache = images.current;
+    renderer.current = engine;
     return () => {
-      for (const image of images.values()) image.close();
-      images.clear();
+      renderer.current = undefined;
+      engine.dispose();
+      for (const image of cache.values()) image.bitmap.close();
+      cache.clear();
+      incremental.current?.bitmap.close();
+      incremental.current = undefined;
     };
-  }, [map, revision, accessToken]);
+  }, [
+    active,
+    hasFrame,
+    map,
+    revision,
+    basemapId,
+    accessToken,
+    styleTransform,
+    sourcePrepared,
+    retryCount,
+  ]);
 
   useEffect(() => {
-    if (!active || !frame || !map) return;
-    const images = cache.current;
-    const cached = images.get(frame.key);
+    const engine = renderer.current;
+    if (!frame || !engine) return;
+    const cache = images.current;
+    const clearProgress = () => {
+      const previous = incremental.current;
+      incremental.current = undefined;
+      if (previous) requestAnimationFrame(() => previous.bitmap.close());
+    };
+    const cached = cache.get(frame.key);
     if (cached) {
-      images.delete(frame.key);
-      images.set(frame.key, cached);
-      setResult({ map, revision, accessToken, key: frame.key, image: cached });
+      cache.delete(frame.key);
+      cache.set(frame.key, cached);
+      clearProgress();
+      setResult({ renderer: engine, key: frame.key, image: cached });
       return;
     }
     const controller = new AbortController();
-    const timer = window.setTimeout(() => {
-      void renderCompositionMapFrame(
-        map,
-        frame,
-        basemapId,
-        accessToken,
-        controller.signal,
-      )
-        .then(createImageBitmap)
-        .then((image) => {
-          if (controller.signal.aborted) {
-            image.close();
+    const { signal } = controller;
+    const timer = window.setTimeout(async () => {
+      const started = performance.now();
+      try {
+        const complete = await engine.render(frame, signal, (image) => {
+          // Keep the previous view aligned with the new camera while fast
+          // frames load. For longer refreshes, progressively show loaded tiles.
+          if (
+            signal.aborted ||
+            (cache.size && performance.now() - started < showProgressAfterMs)
+          ) {
+            image.bitmap.close();
             return;
           }
-          if (images.size >= 4) {
-            const oldest = images.keys().next().value!;
-            images.get(oldest)?.close();
-            images.delete(oldest);
-          }
-          images.set(frame.key, image);
-          setResult({ map, revision, accessToken, key: frame.key, image });
-        })
-        .catch((error: unknown) => {
-          if (controller.signal.aborted) return;
-          setResult((previous) => ({
-            map,
-            revision,
-            accessToken,
-            key: frame.key,
-            image:
-              previous?.map === map && previous.revision === revision
-                ? previous.image
-                : undefined,
-            error:
-              error instanceof Error && error.message
-                ? error.message
-                : "地图预览失败",
-          }));
+          clearProgress();
+          incremental.current = image;
+          setResult({ renderer: engine, key: frame.key, image, pending: true });
         });
-    }, 160);
+        if (signal.aborted) {
+          complete.bitmap.close();
+          return;
+        }
+        clearProgress();
+        if (cache.size >= cacheSize) {
+          const oldest = cache.keys().next().value!;
+          const outgoing = cache.get(oldest);
+          if (outgoing) requestAnimationFrame(() => outgoing.bitmap.close());
+          cache.delete(oldest);
+        }
+        cache.set(frame.key, complete);
+        setResult({ renderer: engine, key: frame.key, image: complete });
+      } catch (error) {
+        if (signal.aborted) return;
+        setResult((previous) => ({
+          renderer: engine,
+          key: frame.key,
+          image: previous?.renderer === engine ? previous.image : undefined,
+          error:
+            error instanceof Error && error.message
+              ? error.message
+              : "地图预览失败",
+        }));
+      }
+    }, settleDelayMs);
     return () => {
       window.clearTimeout(timer);
       controller.abort();
     };
-  }, [active, key, map, revision, basemapId, accessToken, retryCount]);
+  }, [
+    active,
+    key,
+    map,
+    revision,
+    basemapId,
+    accessToken,
+    styleTransform,
+    sourcePrepared,
+    retryCount,
+  ]);
 
   const current =
-    result?.map === map &&
-    result.revision === revision &&
-    result.accessToken === accessToken
-      ? result
-      : undefined;
+    active && result?.renderer === renderer.current ? result : undefined;
   return {
     image: current?.image,
     error: current?.key === key ? current?.error : undefined,
-    pending: Boolean(frame && current?.key !== key),
+    pending: Boolean(
+      active && frame && (current?.key !== key || current?.pending),
+    ),
     retry: () => {
-      setResult((previous) =>
-        previous?.image
-          ? { ...previous, key: "", error: undefined }
-          : undefined,
-      );
+      setResult(undefined);
       setRetryCount((count) => count + 1);
     },
   };
